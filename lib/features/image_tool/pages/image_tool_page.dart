@@ -24,7 +24,7 @@ class ImageToolPage extends StatefulWidget {
 class _ImageToolPageState extends State<ImageToolPage> {
   final media = MediaService();
 
-  String currentModel = 'assets/models/Medium.onnx';
+  String currentModel = 'assets/models/medium.onnx';
 
   bool processing = false;
 
@@ -98,19 +98,19 @@ class _ImageToolPageState extends State<ImageToolPage> {
                       value: currentModel,
                       items: const [
                         DropdownMenuItem(
-                          value: 'assets/models/Medium.onnx',
+                          value: 'assets/models/medium.onnx',
                           child: Text('Medium'),
                         ),
                         DropdownMenuItem(
-                          value: 'assets/models/Sub-Conservative.onnx',
+                          value: 'assets/models/sub-conservative.onnx',
                           child: Text('Sub-Conservative'),
                         ),
                         DropdownMenuItem(
-                          value: 'assets/models/Conservative.onnx',
+                          value: 'assets/models/conservative.onnx',
                           child: Text('Conservative'),
                         ),
                         DropdownMenuItem(
-                          value: 'assets/models/Radical.onnx',
+                          value: 'assets/models/radical.onnx',
                           child: Text('Radical'),
                         ),
                       ],
