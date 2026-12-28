@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
   workflow_dispatch:
 
@@ -51,7 +51,7 @@ jobs:
       - run: flutter build web --release
 
   android:
-    name: Android 除錯版 APK
+    name: Android 正式版 APK
     runs-on: ubuntu-latest
     needs: check
     timeout-minutes: 60
@@ -68,7 +68,22 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: flutter build apk --debug
+      - run: flutter build apk --release
+
+  ios:
+    name: iOS（不簽章）
+    runs-on: macos-latest
+    needs: check
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --release --no-codesign
 
   onnx:
     name: 以真實模型測試影像強化
