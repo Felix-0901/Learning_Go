@@ -30,6 +30,8 @@
 	<string>用來錄製語音筆記，錄音只會存在這台裝置上。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>用來把強化後的影像存進相簿。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>用來把強化後的影像存進 LearningGO 相簿。</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

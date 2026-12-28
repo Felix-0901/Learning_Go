@@ -7,6 +7,8 @@ import 'app/app.dart';
 import 'app/app_dependencies.dart';
 import 'app/demo_data.dart';
 import 'core/storage/key_value_store.dart';
+import 'features/image_tool/data/device_image_source.dart';
+import 'features/image_tool/data/onnx_enhancement_model.dart';
 import 'features/reminders/data/local_notification_gateway.dart';
 import 'features/voice/data/audioplayers_playback.dart';
 import 'features/voice/data/record_audio_capture.dart';
@@ -24,6 +26,8 @@ Future<void> main() async {
     audioCapture: RecordAudioCapture(),
     speechEngine: createSpeechEngine(),
     createPlayback: AudioplayersPlayback.new,
+    enhancementModel: createEnhancementModel(),
+    imageSource: DeviceImageSource(),
   );
   await dependencies.load();
 

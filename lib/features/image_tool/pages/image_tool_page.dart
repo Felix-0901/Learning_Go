@@ -1,372 +1,356 @@
-// lib/pages/image_tool_page.dart
-// NOTE: All strings/identifiers in English; comments in Chinese.
-
+import 'dart:async';
 import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/services/media_service.dart';
-import '../../home/state/media_state.dart';
+
+import '../../../core/theme/app_palette.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/feedback.dart';
+import '../../../core/widgets/page_frame.dart';
+import '../domain/enhancement_style.dart';
+import '../state/image_tool_controller.dart';
+import '../widgets/compare_view.dart';
+import '../widgets/raster_image.dart';
 import 'image_library_page.dart';
-import '../../../core/services/onnx_service.dart';
-import 'dart:async';
 
-Widget _denseDropdownWrapper({required Widget child}) {
-  return SizedBox(height: 40, child: child);
-}
-
+/// 影像強化：選照片、選風格、比較結果後存檔。
 class ImageToolPage extends StatefulWidget {
   const ImageToolPage({super.key});
+
   @override
   State<ImageToolPage> createState() => _ImageToolPageState();
 }
 
 class _ImageToolPageState extends State<ImageToolPage> {
-  final media = MediaService();
-
-  String currentModel = 'assets/models/medium.onnx';
-
-  bool processing = false;
+  @override
+  void initState() {
+    super.initState();
+    unawaited(context.read<ImageToolController>().recoverLost());
+  }
 
   Future<void> _openLibrary() async {
-    final mediaState = context.read<MediaState>();
-    final result = await Navigator.push<File?>(
+    final tool = context.read<ImageToolController>();
+    final file = await Navigator.push<File>(
       context,
       MaterialPageRoute(builder: (_) => const ImageLibraryPage()),
     );
-    if (result != null) {
-      mediaState.setCurrentImage(result);
-      setState(() {
-        mediaState.markProcessed(false);
-      });
-    }
+    if (file != null) await tool.open(file);
   }
 
   @override
   Widget build(BuildContext context) {
-    final mediaState = context.watch<MediaState>();
-    final isProcessed = mediaState.isImageProcessed;
-    final current = mediaState.currentImage;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Image Tool'),
-        actions: [
+    final tool = context.watch<ImageToolController>();
+    return PageFrame(
+      title: '影像強化',
+      actions: [
+        if (tool.isSupported)
           IconButton(
-            icon: const Icon(Icons.image_outlined),
+            tooltip: '影像庫',
+            icon: const Icon(Icons.photo_library_outlined),
             onPressed: _openLibrary,
           ),
-        ],
-      ),
-
-      body: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-        child: Column(
-          children: [
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Model',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-            ),
-            const SizedBox(height: 6),
-            InputDecorator(
-              decoration: inputDecoration(contentPadding: EdgeInsets.zero),
-              child: DropdownButtonHideUnderline(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  child: _denseDropdownWrapper(
-                    child: DropdownButton<String>(
-                      isExpanded: true,
-                      isDense: true,
-                      icon: const Icon(
-                        Icons.arrow_drop_down,
-                        color: Colors.grey,
-                      ),
-                      iconSize: 24,
-                      borderRadius: BorderRadius.circular(12),
-                      dropdownColor: Colors.white,
-                      elevation: 3,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        color: Colors.black87,
-                      ),
-                      value: currentModel,
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'assets/models/medium.onnx',
-                          child: Text('Medium'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'assets/models/sub-conservative.onnx',
-                          child: Text('Sub-Conservative'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'assets/models/conservative.onnx',
-                          child: Text('Conservative'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'assets/models/radical.onnx',
-                          child: Text('Radical'),
-                        ),
-                      ],
-                      onChanged: (v) => setState(() => currentModel = v!),
+      ],
+      slivers: [
+        SliverToBoxAdapter(
+          child: tool.isSupported
+              ? _Workspace(tool: tool)
+              : const Column(
+                  children: [
+                    Notice(
+                      title: '此平台不支援影像強化',
+                      message: '模型在裝置端以 ONNX Runtime 執行，請使用手機或桌面版 App。',
                     ),
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: (current == null)
-                    ? const Text('No image')
-                    : Stack(
-                        children: [
-                          Positioned.fill(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.file(current, fit: BoxFit.contain),
-                            ),
-                          ),
-                          if (isProcessed)
-                            Positioned(
-                              top: 8,
-                              right: 16,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _SmallCircleButton(
-                                    icon: Icons.download_outlined,
-                                    backgroundColor: const Color(0xFFD9ECFF),
-                                    iconColor: const Color(0xFF007AFF),
-                                    onTap: _downloadProcessed,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  _SmallCircleButton(
-                                    icon: Icons.close_rounded,
-                                    backgroundColor: const Color(0xFFFFEBEE),
-                                    iconColor: Colors.red,
-                                    onTap: _clearCurrentFromView,
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: processing
-                            ? Colors.red
-                            : (isProcessed ? Colors.grey : Colors.green),
-                        textStyle: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      onPressed: (current == null || processing || isProcessed)
-                          ? null
-                          : () async {
-                              setState(() => processing = true);
-                              final scaffoldMessenger = ScaffoldMessenger.of(
-                                context,
-                              );
-                              try {
-                                final ms = context.read<MediaState>();
-                                final src = ms.currentImage;
-                                if (src == null) return;
-
-                                await media.saveAsOriginal(src);
-
-                                final imageBytes = await src.readAsBytes();
-
-                                final modelFileName = currentModel
-                                    .split('/')
-                                    .last;
-
-                                final outBytes = await OnnxService()
-                                    .run(imageBytes, modelFileName)
-                                    .timeout(
-                                      const Duration(seconds: 20),
-                                      onTimeout: () {
-                                        throw TimeoutException(
-                                          'ONNX inference timed out',
-                                        );
-                                      },
-                                    );
-
-                                final tmpDir = await Directory.systemTemp
-                                    .createTemp('onnx_');
-                                final tmpPath =
-                                    '${tmpDir.path}/enh_${DateTime.now().millisecondsSinceEpoch}.png';
-                                final tmpFile = await File(
-                                  tmpPath,
-                                ).writeAsBytes(outBytes);
-
-                                final processedFile = await media
-                                    .saveAsProcessed(tmpFile);
-
-                                if (!mounted) return;
-
-                                ms.setCurrentImage(processedFile);
-                                ms.markProcessed(true);
-
-                                await ms.addImage(
-                                  name: processedFile.uri.pathSegments.last,
-                                  path: processedFile.path,
-                                );
-                              } catch (e) {
-                                if (mounted) {
-                                  scaffoldMessenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text('Process failed: $e'),
-                                    ),
-                                  );
-                                }
-                              } finally {
-                                if (mounted) setState(() => processing = false);
-                              }
-                            },
-                      child: Text(
-                        processing
-                            ? 'Processing...'
-                            : (isProcessed
-                                  ? 'Already Enhanced'
-                                  : 'Start Enhancement'),
-                      ),
+                    EmptyState(
+                      icon: Icons.auto_fix_high_outlined,
+                      title: '讓講義與白板照片看得更清楚',
+                      message: '在 App 上選一張照片與強化風格，左右滑動比較前後差異，再存回相簿。',
                     ),
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: IconButton(
-                    style: ButtonStyle(
-                      backgroundColor: WidgetStateProperty.all(
-                        AppColors.accent,
-                      ),
-                    ),
-                    onPressed: processing
-                        ? null
-                        : () async {
-                            final ms = context.read<MediaState>();
-                            final f = await media.captureFromCamera();
-                            if (f != null) {
-                              ms.setCurrentImage(f);
-                              ms.markProcessed(false);
-                            }
-                          },
-
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    iconSize: 20,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: IconButton(
-                    style: ButtonStyle(
-                      backgroundColor: WidgetStateProperty.all(Colors.white),
-                      side: WidgetStateProperty.all(
-                        const BorderSide(color: AppColors.accent, width: 1.5),
-                      ),
-                    ),
-                    onPressed: processing
-                        ? null
-                        : () async {
-                            final ms = context.read<MediaState>();
-                            final f = await media.pickFromGallery();
-                            if (f != null) {
-                              ms.setCurrentImage(f);
-                              ms.markProcessed(false);
-                            }
-                          },
-                    icon: const Icon(Icons.perm_media),
-                    iconSize: 20,
-                    color: AppColors.accent,
-                  ),
-                ),
-              ],
-            ),
-          ],
         ),
-      ),
+      ],
     );
-  }
-
-  void _clearCurrentFromView() {
-    context.read<MediaState>().setCurrentImage(null);
-    context.read<MediaState>().markProcessed(false);
-  }
-
-  Future<void> _downloadProcessed() async {
-    final ms = context.read<MediaState>();
-    final img = ms.currentImage;
-    if (!ms.isImageProcessed || img == null) return;
-
-    final ok = await MediaService().saveProcessedToDevice(
-      img,
-      album: 'LearningGO',
-    );
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ok ? 'Saved to Photos' : 'Save failed')),
-      );
-    }
   }
 }
 
-class _SmallCircleButton extends StatelessWidget {
-  final IconData icon;
-  final Color backgroundColor;
-  final Color iconColor;
-  final VoidCallback onTap;
+class _Workspace extends StatelessWidget {
+  const _Workspace({required this.tool});
 
-  const _SmallCircleButton({
-    required this.icon,
-    required this.backgroundColor,
-    required this.iconColor,
-    required this.onTap,
-  });
+  final ImageToolController tool;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: backgroundColor,
-      shape: const CircleBorder(),
-      elevation: 2,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Icon(icon, size: 18, color: iconColor),
+    final error = tool.error;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (error != null) ...[
+          Notice(tone: NoticeTone.error, title: error),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        switch (tool.state) {
+          NoImage() => _Picker(tool: tool),
+          ImageReady(:final photo) => _Setup(tool: tool, photo: photo),
+          Enhancing(:final photo) => _Setup(
+            tool: tool,
+            photo: photo,
+            running: true,
+          ),
+          final Enhanced state => _Result(tool: tool, state: state),
+        },
+      ],
+    );
+  }
+}
+
+class _Picker extends StatelessWidget {
+  const _Picker({required this.tool});
+
+  final ImageToolController tool;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tool.isLoading) {
+      return const SizedBox(
+        height: 240,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return EmptyState(
+      icon: Icons.auto_fix_high_outlined,
+      title: '讓講義與白板照片看得更清楚',
+      message: '選一張照片開始。所有運算都在裝置上完成，照片不會上傳。',
+      action: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton.icon(
+            onPressed: tool.pickFromGallery,
+            icon: const Icon(Icons.image_outlined),
+            label: Text(tool.hasCamera ? '從相簿選擇' : '選擇照片'),
+          ),
+          if (tool.hasCamera) ...[
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: tool.takePhoto,
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: const Text('拍一張'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 照片外框：依原始比例，但不超過畫面一半高度，讓下方控制項看得到。
+class _PhotoFrame extends StatelessWidget {
+  const _PhotoFrame({required this.aspectRatio, required this.child});
+
+  final double aspectRatio;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+    ),
+    child: Center(
+      heightFactor: 1,
+      child: AspectRatio(
+        aspectRatio: aspectRatio,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: ColoredBox(color: context.palette.surfaceMuted, child: child),
         ),
       ),
+    ),
+  );
+}
+
+class _Setup extends StatelessWidget {
+  const _Setup({required this.tool, required this.photo, this.running = false});
+
+  final ImageToolController tool;
+  final SelectedPhoto photo;
+  final bool running;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _PhotoFrame(
+        aspectRatio: photo.aspectRatio,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            RasterImage(photo.preview),
+            if (running)
+              const Align(
+                alignment: Alignment.bottomCenter,
+                child: LinearProgressIndicator(minHeight: 4),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      const SectionHeader('強化風格'),
+      _StyleList(tool: tool, photo: photo, enabled: !running),
+      const SizedBox(height: AppSpacing.md),
+      FilledButton(
+        onPressed: running ? null : tool.enhance,
+        child: Text(running ? '強化中，約需幾秒…' : '開始強化'),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      TextButton(
+        onPressed: running ? null : tool.clear,
+        child: const Text('換一張照片'),
+      ),
+    ],
+  );
+}
+
+class _StyleList extends StatelessWidget {
+  const _StyleList({
+    required this.tool,
+    required this.photo,
+    required this.enabled,
+  });
+
+  final ImageToolController tool;
+  final SelectedPhoto photo;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return RadioGroup<EnhancementStyle>(
+      groupValue: tool.style,
+      onChanged: (style) {
+        if (style != null) tool.selectStyle(style);
+      },
+      child: Column(
+        children: [
+          for (final (i, style) in EnhancementStyle.values.indexed) ...[
+            if (i > 0) const Divider(indent: 48),
+            RadioListTile<EnhancementStyle>(
+              value: style,
+              enabled: enabled,
+              contentPadding: EdgeInsets.zero,
+              title: Row(
+                children: [
+                  Text(style.label),
+                  if (style == photo.suggestedStyle) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: p.accentSoft,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.xs,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          '適合這張',
+                          style: context.text.labelSmall?.copyWith(
+                            color: p.accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              subtitle: Text(style.description),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Result extends StatelessWidget {
+  const _Result({required this.tool, required this.state});
+
+  final ImageToolController tool;
+  final Enhanced state;
+
+  Future<void> _save(BuildContext context) async {
+    final outcome = await tool.save();
+    if (!context.mounted) return;
+    showMessage(context, switch (outcome) {
+      SaveOutcome.gallery => '已存到相簿與影像庫',
+      SaveOutcome.libraryOnly => '已存到 App 的影像庫',
+      SaveOutcome.failed => '儲存失敗，請確認裝置的儲存空間',
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = state.photo;
+    final percent = (tool.strength * 100).round();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _PhotoFrame(
+          aspectRatio: photo.aspectRatio,
+          child: CompareView(
+            original: RasterImage(photo.preview),
+            enhanced: Image.memory(
+              state.result.jpeg,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+            ),
+            enhancedOpacity: tool.strength,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SectionHeader(
+          '強度',
+          trailing: Text(
+            '${state.result.style.label}・$percent%',
+            style: context.text.labelMedium?.copyWith(
+              color: context.palette.inkSecondary,
+            ),
+          ),
+        ),
+        Slider(
+          // 讓軌道兩端對齊頁面留白。
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          value: tool.strength,
+          divisions: 20,
+          label: '$percent%',
+          onChanged: state.saving ? null : tool.setStrength,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: state.saving ? null : tool.backToStyles,
+                child: const Text('換風格'),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: FilledButton(
+                onPressed: state.saving || tool.strength == 0
+                    ? null
+                    : () => _save(context),
+                child: Text(state.saving ? '輸出中…' : '儲存'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        TextButton(
+          onPressed: state.saving ? null : tool.clear,
+          child: const Text('換一張照片'),
+        ),
+      ],
     );
   }
 }

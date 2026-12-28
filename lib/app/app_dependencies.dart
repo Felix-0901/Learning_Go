@@ -4,6 +4,10 @@ import '../core/files/app_files.dart';
 import '../core/storage/json_store.dart';
 import '../core/storage/key_value_store.dart';
 import '../core/utils/dates.dart';
+import '../features/image_tool/data/image_library.dart';
+import '../features/image_tool/domain/enhancement_model.dart';
+import '../features/image_tool/domain/image_source_gateway.dart';
+import '../features/image_tool/state/image_tool_controller.dart';
 import '../features/reminders/domain/notification_gateway.dart';
 import '../features/reminders/state/reminder_coordinator.dart';
 import '../features/reminders/state/reminder_scheduler.dart';
@@ -25,7 +29,10 @@ class AppDependencies {
     required AudioCapture audioCapture,
     required SpeechEngine speechEngine,
     required this.createPlayback,
+    required EnhancementModel enhancementModel,
+    required ImageSourceGateway imageSource,
     AppFolder? recordings,
+    ImageLibrary? imageLibrary,
     this.clock = DateTime.now,
   }) {
     final json = JsonStore(store);
@@ -42,6 +49,11 @@ class AppDependencies {
       clock: clock,
     );
     transcription = TranscriptionController(speechEngine, voiceNotes, json);
+    imageTool = ImageToolController(
+      model: enhancementModel,
+      source: imageSource,
+      library: imageLibrary ?? ImageLibrary(clock: clock),
+    );
     _coordinator = ReminderCoordinator(
       tasks: tasks,
       timer: timer,
@@ -62,6 +74,7 @@ class AppDependencies {
   late final VoiceNotesController voiceNotes;
   late final RecorderController recorder;
   late final TranscriptionController transcription;
+  late final ImageToolController imageTool;
   late final ReminderCoordinator _coordinator;
 
   /// 讀取所有本機資料。首次與匯入備份後都會呼叫。
@@ -92,5 +105,6 @@ class AppDependencies {
     recorder.dispose();
     transcription.dispose();
     voiceNotes.dispose();
+    imageTool.dispose();
   }
 }

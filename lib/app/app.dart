@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/utils/dates.dart';
-import '../features/home/state/media_state.dart';
 import '../features/settings/state/settings_controller.dart';
 import '../features/voice/domain/audio_playback.dart';
 import 'app_dependencies.dart';
@@ -54,10 +53,10 @@ class _LearningGoAppState extends State<LearningGoApp> {
         ChangeNotifierProvider.value(value: deps.timer),
         ChangeNotifierProvider.value(value: deps.settings),
         ChangeNotifierProvider.value(value: deps.reminders),
-        ChangeNotifierProvider(create: (_) => MediaState()..load()),
         ChangeNotifierProvider.value(value: deps.voiceNotes),
         ChangeNotifierProvider.value(value: deps.recorder),
         ChangeNotifierProvider.value(value: deps.transcription),
+        ChangeNotifierProvider.value(value: deps.imageTool),
       ],
       child: Selector<SettingsController, AppearanceMode>(
         selector: (_, settings) => settings.appearance,
