@@ -2,7 +2,7 @@
 // NOTE: All strings/identifiers in English; comments in Chinese.
 
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/media_service.dart';
