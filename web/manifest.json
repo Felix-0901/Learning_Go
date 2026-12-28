@@ -1,12 +1,11 @@
 {
-    "name": "learning_go",
-    "short_name": "learning_go",
+    "name": "LearningGO",
+    "short_name": "LearningGO",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#F5F7FA",
+    "theme_color": "#13754A",
+    "description": "把每日任務、讀書計時、語音筆記與影像強化放在同一個地方的讀書管理 App。",
     "prefer_related_applications": false,
     "icons": [
         {
@@ -31,5 +30,6 @@
             "type": "image/png",
             "purpose": "maskable"
         }
-    ]
+    ],
+    "lang": "zh-Hant-TW"
 }
