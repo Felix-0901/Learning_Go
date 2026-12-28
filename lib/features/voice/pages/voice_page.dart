@@ -1,373 +1,174 @@
-// lib/pages/voice_page.dart
-// NOTE: All strings/identifiers in English; comments in Chinese.
-
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/services/stt_service.dart';
-import '../../../core/services/media_service.dart';
-import '../../home/state/media_state.dart';
-import '../state/voice_state.dart';
-import 'audio_library_page.dart';
 
-class VoicePage extends StatefulWidget {
+import '../../../core/theme/app_palette.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/feedback.dart';
+import '../../../core/widgets/now_builder.dart';
+import '../../../core/widgets/page_frame.dart';
+import '../domain/voice_note.dart';
+import '../state/transcription_controller.dart';
+import '../state/voice_notes_controller.dart';
+import '../widgets/record_bar.dart';
+import 'voice_note_page.dart';
+
+/// 語音筆記清單與錄音。
+class VoicePage extends StatelessWidget {
   const VoicePage({super.key});
-  @override
-  State<VoicePage> createState() => _VoicePageState();
-}
 
-class _VoicePageState extends State<VoicePage> {
-  final STTService stt = STTService();
-  final MediaService media = MediaService();
+  static const _extensions = ['m4a', 'mp3', 'wav', 'aac', 'ogg', 'flac'];
 
-  // null = 尚未初始化, true = 成功, false = 失敗
-  bool? sttReady;
+  static void _open(BuildContext context, VoiceNote note) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => VoiceNotePage(noteId: note.id)),
+  );
 
-  // 是否正在載入模型
-  bool _loadingModel = false;
-
-  /// 延遲初始化 STT 模型（只在需要轉寫時才載入）
-  Future<bool> _ensureSTTReady() async {
-    // 已經初始化過，直接回傳結果
-    if (sttReady != null) return sttReady!;
-
-    // 正在載入中，等待完成
-    if (_loadingModel) {
-      // 等待載入完成（簡單的輪詢）
-      while (_loadingModel) {
-        await Future.delayed(const Duration(milliseconds: 100));
-      }
-      return sttReady ?? false;
-    }
-
-    // 開始載入模型
-    _loadingModel = true;
+  static Future<void> _import(BuildContext context) async {
+    final notes = context.read<VoiceNotesController>();
     try {
-      final ok = await stt.init();
-      if (mounted) {
-        setState(() {
-          sttReady = ok;
-          _loadingModel = false;
-        });
-      }
-      return ok;
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          sttReady = false;
-          _loadingModel = false;
-        });
-      }
-      return false;
-    }
-  }
-
-  /// 將 STT 回傳結果（String / Iterable / Map）統一轉成純文字
-  String _normalizeSTTResult(dynamic raw) {
-    if (raw == null) return '';
-
-    // 1) 直接是字串
-    if (raw is String) return raw.trim();
-
-    // 2) 是 Iterable（List、Iterable）
-    if (raw is Iterable) {
-      final buf = StringBuffer();
-      for (final item in raw) {
-        if (item == null) continue;
-
-        if (item is String) {
-          buf.write(item);
-          buf.write(' ');
-        } else if (item is Map) {
-          // 常見鍵位：text / segment / caption
-          final t = item['text'] ?? item['segment'] ?? item['caption'];
-          if (t != null) {
-            buf.write(t.toString());
-            buf.write(' ');
-          }
-        } else {
-          buf.write(item.toString());
-          buf.write(' ');
-        }
-      }
-      return buf.toString().trim();
-    }
-
-    // 3) 是 Map（e.g. { text: '...', segments: [...] })
-    if (raw is Map) {
-      final t = raw['text'];
-      if (t is String && t.trim().isNotEmpty) return t.trim();
-
-      final seg = raw['segments'];
-      if (seg is Iterable) return _normalizeSTTResult(seg);
-
-      // 其他未知結構
-      return raw.toString().trim();
-    }
-
-    // 4) 其他型別：轉字串保底
-    return raw.toString().trim();
-  }
-
-  /// 以檔案進行轉寫（走 ggml/Whisper/ONNX 等）
-  Future<void> _transcribePickedFile(File file) async {
-    final voice = context.read<VoiceState>();
-
-    voice.setVoiceText('');
-    voice.setVoiceTranscribing(true);
-
-    try {
-      // 使用延遲載入，只在需要時才初始化模型
-      if (_loadingModel) {
-        voice.setVoiceText('Loading model...');
-      }
-
-      final ready = await _ensureSTTReady();
-      if (!ready) throw Exception('Model not ready');
-
-      debugPrint('[STT] start file transcribe: ${file.path}');
-      final Object raw = await stt.transcribeFile(file.path, lang: 'auto');
-      final normalized = _normalizeSTTResult(raw);
-      debugPrint(
-        '[STT] got result type=${raw.runtimeType} len=${raw.toString().length}',
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: _extensions,
       );
-
-      voice.setVoiceText(
-        normalized.isEmpty ? '[No speech detected]' : normalized,
-      );
+      final path = file?.path;
+      if (path == null) return;
+      final note = await notes.import(path, displayName: file!.name);
+      if (context.mounted) _open(context, note);
     } catch (e) {
-      voice.setVoiceText('Transcription failed: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Transcription failed: $e')));
-      }
-    } finally {
-      voice.setVoiceTranscribing(false);
+      debugPrint('Audio import failed: $e');
+      if (context.mounted) showMessage(context, '匯入失敗，請確認檔案可以開啟');
     }
-  }
-
-  /// 開始錄音（僅錄音，不跑任何 STT）
-  Future<void> _startAll() async {
-    try {
-      final ok = await media.canRecord();
-      if (!ok) throw Exception('Microphone permission not granted');
-
-      final path = await media.startRecord();
-      if (!mounted) return;
-
-      if (path == null) {
-        context.read<VoiceState>().setRecording(value: false, path: null);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to start recording')),
-        );
-        setState(() {});
-        return;
-      }
-
-      context.read<VoiceState>().setRecording(value: true, path: path);
-      setState(() {});
-    } catch (e) {
-      if (!mounted) return;
-      context.read<VoiceState>().setRecording(value: false, path: null);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to start recording: $e')));
-      setState(() {});
-    }
-  }
-
-  /// 停止錄音
-  Future<void> _stopAll() async {
-    try {
-      final path = await media.stopRecord();
-      if (!mounted) return;
-
-      final prev = context.read<VoiceState>().recordingPath;
-      context.read<VoiceState>().setRecording(value: false, path: path ?? prev);
-
-      setState(() {});
-    } catch (e) {
-      if (!mounted) return;
-      context.read<VoiceState>().setRecording(value: false, path: null);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Failed to stop recording: $e')));
-      setState(() {});
-    }
-  }
-
-  /// 將目前錄音檔存進 MediaState
-  Future<void> _saveRecording() async {
-    final voice = context.read<VoiceState>();
-    final mediaState = context.read<MediaState>();
-    final path = voice.recordingPath;
-    if (path == null) return;
-
-    final name =
-        'Audio ${DateTime.now().toLocal().toString().substring(0, 16)}';
-    await mediaState.addAudio(name: name, path: path);
-    voice.setRecording(value: false, path: null);
-    setState(() {});
-  }
-
-  /// 上傳本地音檔
-  Future<void> _uploadAudioFile() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['m4a', 'mp3', 'wav'],
-    );
-    final path = file?.path;
-    if (path == null) return;
-
-    await _transcribePickedFile(File(path));
   }
 
   @override
   Widget build(BuildContext context) {
-    final voice = context.watch<VoiceState>();
-    final recording = voice.recording;
-    final recordingPath = voice.recordingPath;
+    final notes = context.watch<VoiceNotesController>().notes;
+    final transcription = context.watch<TranscriptionController>();
+    // 網頁沒有檔案系統可以存放錄音。
+    const canRecord = !kIsWeb;
 
-    final transcribing = voice.voiceTranscribing;
-    final displayText = voice.voiceText;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Voice to Text'),
-        actions: [
+    return PageFrame(
+      title: '語音筆記',
+      actions: [
+        if (canRecord)
           IconButton(
-            icon: const Icon(Icons.library_music_outlined),
-            onPressed: () async {
-              final file = await Navigator.push<File?>(
-                context,
-                MaterialPageRoute(builder: (_) => const AudioLibraryPage()),
-              );
-              if (file != null) {
-                await _transcribePickedFile(file);
-              }
-            },
+            tooltip: '匯入音檔',
+            icon: const Icon(Icons.file_upload_outlined),
+            onPressed: () => _import(context),
           ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-        child: Column(
+      ],
+      bottomBar: canRecord
+          ? RecordBar(onRecorded: (note) => _open(context, note))
+          : null,
+      slivers: [
+        if (!canRecord || !transcription.isSupported)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Notice(
+                title: '此平台不支援錄音與語音辨識',
+                message: '兩者都在裝置端執行，請使用手機或桌面版 App。這裡仍可閱讀與編輯既有的逐字稿。',
+              ),
+            ),
+          ),
+        if (notes.isEmpty)
+          const SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.mic_none_rounded,
+              title: '還沒有語音筆記',
+              message: '錄下課堂或討論，再轉成可以編輯的文字。語音辨識在裝置上進行，音檔不會上傳。',
+            ),
+          )
+        else
+          SliverToBoxAdapter(
+            child: NowBuilder(
+              builder: (context, now) => Column(
+                children: [
+                  for (final (i, note) in notes.indexed) ...[
+                    if (i > 0) const Divider(),
+                    _NoteTile(
+                      note: note,
+                      now: now,
+                      busy:
+                          transcription.isBusy &&
+                          transcription.activeNoteId == note.id,
+                      onTap: () => _open(context, note),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _NoteTile extends StatelessWidget {
+  const _NoteTile({
+    required this.note,
+    required this.now,
+    required this.busy,
+    required this.onTap,
+  });
+
+  final VoiceNote note;
+  final DateTime now;
+  final bool busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final preview = switch (note.transcript) {
+      _ when busy => '轉寫中…',
+      null => '尚未轉成文字',
+      '' => '沒有偵測到語音',
+      final text => text.replaceAll('\n', ' '),
+    };
+    final hasText = !busy && (note.transcript?.isNotEmpty ?? false);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+        child: Row(
           children: [
-            // 標題 + 複製鈕
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Transcribed Text',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                IconButton(
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: displayText));
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(const SnackBar(content: Text('Copied')));
-                  },
-                  icon: const Icon(Icons.copy_all),
-                ),
-              ],
-            ),
-
-            // 文字顯示框
             Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: SingleChildScrollView(
-                  child: Text(
-                    displayText.trim().isEmpty
-                        ? (transcribing ? 'Transcribing audio file...' : '—')
-                        : displayText,
-                    style: const TextStyle(fontSize: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    note.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.titleSmall,
                   ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // 上傳檔案
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.accent,
-                  side: const BorderSide(color: AppColors.accent, width: 1.5),
-                  textStyle: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                icon: const Icon(Icons.upload_file),
-                label: const Text('Upload Audio File'),
-                onPressed: _uploadAudioFile,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Start/Stop + Save 錄音
-            Row(
-              children: [
-                // Start / Stop
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: recording ? Colors.red : Colors.green,
-                        textStyle: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      icon: Icon(recording ? Icons.stop : Icons.mic),
-                      label: Text(recording ? 'Stop' : 'Start'),
-                      onPressed: () async {
-                        if (recording) {
-                          await _stopAll();
-                        } else {
-                          await _startAll();
-                        }
-                      },
+                  const SizedBox(height: 2),
+                  Text(
+                    preview,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.bodyMedium?.copyWith(
+                      color: hasText ? p.inkSecondary : p.inkFaint,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-
-                // Save Recording
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFD6E6FF),
-                        foregroundColor: AppColors.accent,
-                        textStyle: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      onPressed: (!recording && recordingPath != null)
-                          ? _saveRecording
-                          : null,
-                      child: const Text('Save Recording'),
-                    ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    [
+                      Formatters.dateTime(note.createdAt, now: now),
+                      if (note.duration case final d?)
+                        Formatters.clock(d.inSeconds),
+                    ].join('・'),
+                    style: context.text.labelSmall,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+            const SizedBox(width: AppSpacing.xs),
+            Icon(Icons.chevron_right_rounded, color: p.inkFaint),
           ],
         ),
       ),

@@ -113,7 +113,40 @@ MemoryStore demoStore(DateTime now) {
     });
   }
 
+  final notes = [
+    {
+      'id': 'v1',
+      'name': '統計學 第三章 抽樣分配',
+      'path': 'demo-1.m4a',
+      'createdAt': due(0, 10, 12),
+      'durationMs': const Duration(minutes: 48, seconds: 20).inMilliseconds,
+      'transcript':
+          '今天要講的是抽樣分配，也就是樣本統計量本身的分配。\n'
+          '假設母體的平均數是 μ、標準差是 σ，每次抽 n 個樣本算出平均數，'
+          '把這些平均數畫成直方圖，就會得到樣本平均數的抽樣分配。\n'
+          '這個分配的平均數等於母體平均數，標準差則是 σ 除以根號 n，我們稱它為標準誤。\n'
+          '當 n 夠大的時候，不管母體是什麼形狀，抽樣分配都會接近常態，這就是中央極限定理。\n'
+          '期中考會考標準誤的計算，記得把課本第 142 頁的例題做過一次。',
+    },
+    {
+      'id': 'v2',
+      'name': '專題討論：資料庫設計',
+      'path': 'demo-2.m4a',
+      'createdAt': due(-1, 16, 5),
+      'durationMs': const Duration(minutes: 22, seconds: 41).inMilliseconds,
+      'transcript': '訂單和商品是多對多，中間需要一張明細表，單價要存在明細裡，之後調價才不會影響舊訂單。',
+    },
+    {
+      'id': 'v3',
+      'name': '錄音 ${today.addDays(-3).month}/${today.addDays(-3).day} 13:20',
+      'path': 'demo-3.m4a',
+      'createdAt': due(-3, 13, 20),
+      'durationMs': const Duration(minutes: 6, seconds: 3).inMilliseconds,
+    },
+  ];
+
   return MemoryStore({
+    StorageKeys.voiceNotes: jsonEncode(notes),
     StorageKeys.todos: jsonEncode(todos),
     StorageKeys.homeworks: jsonEncode(homeworks),
     StorageKeys.studyDays: jsonEncode(days),

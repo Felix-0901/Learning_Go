@@ -8,6 +8,9 @@ import 'app/app_dependencies.dart';
 import 'app/demo_data.dart';
 import 'core/storage/key_value_store.dart';
 import 'features/reminders/data/local_notification_gateway.dart';
+import 'features/voice/data/audioplayers_playback.dart';
+import 'features/voice/data/record_audio_capture.dart';
+import 'features/voice/data/speech_engine_factory.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +21,9 @@ Future<void> main() async {
         ? demoStore(DateTime.now())
         : await SharedPreferencesStore.open(),
     notifications: createNotificationGateway(),
+    audioCapture: RecordAudioCapture(),
+    speechEngine: createSpeechEngine(),
+    createPlayback: AudioplayersPlayback.new,
   );
   await dependencies.load();
 

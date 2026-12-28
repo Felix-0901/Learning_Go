@@ -22,15 +22,17 @@ dependencies:
   path_provider: ^2.1.7
   intl: ^0.20.2
   uuid: ^4.7.0
+  crypto: ^3.0.6
 
   # 錄音、檔案與相簿
-  record: ^6.1.2
+  record: ^7.2.0
+  audioplayers: ^6.8.1
   file_picker: ^13.6.3
   image_picker: ^1.1.1
   gal: ^2.3.2
 
   # 裝置端推論
-  whisper_ggml: ^1.7.0
+  whisper_ggml: ^2.14.1
   onnxruntime: ^1.0.0
   image: ^4.1.7
 

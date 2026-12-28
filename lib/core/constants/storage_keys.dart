@@ -9,4 +9,5 @@ abstract final class StorageKeys {
   static const enhancedImages = 'images';
 
   static const settings = 'settings';
+  static const voiceSettings = 'voiceSettings';
 }
