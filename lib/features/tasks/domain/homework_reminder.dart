@@ -4,9 +4,9 @@ import '../../../core/utils/dates.dart';
 /// 提醒規則。[wireName] 是舊版直接存進 JSON 的英文選項文字，不能更動。
 enum ReminderRule {
   none('None', '不提醒'),
-  dayBefore('1 day before (9am)', '前一天早上 9:00'),
-  dueMorning('Due morning (9am)', '當天早上 9:00'),
-  threeHoursBefore('3 hours before', '截止前 3 小時'),
+  dayBefore('1 day before (9am)', '前一天 9:00'),
+  dueMorning('Due morning (9am)', '當天 9:00'),
+  threeHoursBefore('3 hours before', '前 3 小時'),
   custom('Custom', '自訂時間');
 
   const ReminderRule(this.wireName, this.label);

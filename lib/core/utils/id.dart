@@ -1,17 +1,9 @@
 import 'package:uuid/uuid.dart';
 
-/// ID 產生工具
-class IdUtils {
-  IdUtils._(); // 防止實例化
+const _uuid = Uuid();
 
-  static const _uuid = Uuid();
-
-  /// 產生新的 UUID v4
-  static String generate() => _uuid.v4();
-
-  /// 根據種子產生 hash ID (用於通知 ID 等)
-  static int hashId(String seed) => seed.hashCode & 0x7fffffff;
-}
+/// 新資料的識別碼（UUID v4）。
+String newId() => _uuid.v4();
 
 /// 由字串得到固定的 31 位元通知 ID（FNV-1a）。
 ///

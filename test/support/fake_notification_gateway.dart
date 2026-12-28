@@ -26,6 +26,14 @@ class FakeNotificationGateway implements NotificationGateway {
   @override
   Future<NotificationAccess> requestAccess() async => current = onRequest;
 
+  bool punctual = true;
+
+  @override
+  Future<bool> isPunctual() async => punctual;
+
+  @override
+  Future<void> requestPunctual() async => punctual = true;
+
   @override
   Future<void> schedule(ScheduledAlert alert) async {
     if (failSchedule) throw StateError('schedule failed');

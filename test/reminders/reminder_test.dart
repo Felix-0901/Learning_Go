@@ -91,7 +91,7 @@ void main() {
 
     test('只套用差異', () async {
       final gateway = FakeNotificationGateway();
-      final scheduler = ReminderScheduler(gateway);
+      final scheduler = ReminderScheduler(gateway, clock: () => now);
       await scheduler.start();
       await scheduler.apply(byId([alert(1), alert(2)]));
       gateway.calls.clear();
@@ -105,10 +105,23 @@ void main() {
       expect(gateway.calls, isEmpty);
     });
 
+    test('已到時間的通知不會被收回', () async {
+      final gateway = FakeNotificationGateway();
+      var clock = now;
+      final scheduler = ReminderScheduler(gateway, clock: () => clock);
+      await scheduler.start();
+      await scheduler.apply(byId([alert(1), alert(2, hour: 10)]));
+      gateway.calls.clear();
+
+      clock = DateTime(2026, 3, 11, 9);
+      await scheduler.apply({});
+      expect(gateway.calls, ['cancel 2']);
+    });
+
     test('啟動前設定的目標會在啟動後補上，並清掉舊版殘留', () async {
       final gateway = FakeNotificationGateway();
       gateway.pending[99] = alert(99);
-      final scheduler = ReminderScheduler(gateway);
+      final scheduler = ReminderScheduler(gateway, clock: () => now);
       await scheduler.apply(byId([alert(1)]));
       expect(gateway.pending.keys, [99]);
       await scheduler.start();
@@ -118,6 +131,7 @@ void main() {
     test('外掛初始化失敗不影響 App，視為不支援', () async {
       final scheduler = ReminderScheduler(
         FakeNotificationGateway(failInitialize: true),
+        clock: () => now,
       );
       await scheduler.start();
       await scheduler.apply(byId([alert(1)]));
@@ -127,7 +141,7 @@ void main() {
 
     test('排程失敗後下一次更新會重試', () async {
       final gateway = FakeNotificationGateway()..failSchedule = true;
-      final scheduler = ReminderScheduler(gateway);
+      final scheduler = ReminderScheduler(gateway, clock: () => now);
       await scheduler.start();
       await scheduler.apply(byId([alert(1)]));
       expect(gateway.pending, isEmpty);
@@ -140,7 +154,7 @@ void main() {
       final gateway = FakeNotificationGateway(
         current: NotificationAccess.denied,
       );
-      final scheduler = ReminderScheduler(gateway);
+      final scheduler = ReminderScheduler(gateway, clock: () => now);
       await scheduler.start();
       await scheduler.apply(byId([alert(1)]));
       gateway.calls.clear();

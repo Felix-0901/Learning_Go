@@ -17,15 +17,15 @@ dependencies:
   cupertino_ui: ^1.1.8
 
   # 狀態與本機儲存
-  provider: ^6.1.2
-  shared_preferences: ^2.2.3
-  path_provider: ^2.1.4
+  provider: ^6.1.6
+  shared_preferences: ^2.5.6
+  path_provider: ^2.1.7
   intl: ^0.20.2
-  uuid: ^4.4.0
+  uuid: ^4.7.0
 
   # 錄音、檔案與相簿
   record: ^6.1.2
-  file_picker: ^8.0.3
+  file_picker: ^13.6.3
   image_picker: ^1.1.1
   gal: ^2.3.2
 
@@ -35,15 +35,14 @@ dependencies:
   image: ^4.1.7
 
   # 通知
-  flutter_local_notifications: ^17.2.2
-  timezone: ^0.9.3
-
-  fl_chart: ^0.68.0
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^5.0.0
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true

@@ -216,14 +216,14 @@ class _VoicePageState extends State<VoicePage> {
 
   /// 上傳本地音檔
   Future<void> _uploadAudioFile() async {
-    final result = await FilePicker.platform.pickFiles(
+    final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['m4a', 'mp3', 'wav'],
     );
-    if (result == null || result.files.single.path == null) return;
+    final path = file?.path;
+    if (path == null) return;
 
-    final externalPath = result.files.single.path!;
-    await _transcribePickedFile(File(externalPath));
+    await _transcribePickedFile(File(path));
   }
 
   @override

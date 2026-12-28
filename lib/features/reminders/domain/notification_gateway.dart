@@ -17,6 +17,13 @@ abstract interface class NotificationGateway {
   /// 要求授權，回傳結果。只在使用者主動開啟提醒時呼叫。
   Future<NotificationAccess> requestAccess();
 
+  /// 計時結束能否準時送出。Android 12 以上需要另外授權精確鬧鐘，
+  /// 未授權時系統可能延後數分鐘。
+  Future<bool> isPunctual();
+
+  /// 開啟系統的精確鬧鐘授權頁面。
+  Future<void> requestPunctual();
+
   Future<void> schedule(ScheduledAlert alert);
   Future<void> cancel(int id);
 
@@ -36,6 +43,12 @@ class UnsupportedNotificationGateway implements NotificationGateway {
   @override
   Future<NotificationAccess> requestAccess() async =>
       NotificationAccess.unsupported;
+
+  @override
+  Future<bool> isPunctual() async => true;
+
+  @override
+  Future<void> requestPunctual() async {}
 
   @override
   Future<void> schedule(ScheduledAlert alert) async {}

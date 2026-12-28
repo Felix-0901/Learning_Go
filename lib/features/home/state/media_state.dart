@@ -63,7 +63,7 @@ class MediaState extends ChangeNotifier {
   /// 新增音檔
   Future<void> addAudio({required String name, required String path}) async {
     final audio = AudioFile(
-      id: IdUtils.generate(),
+      id: newId(),
       name: name,
       path: path,
       createdAt: DateTime.now(),
@@ -104,7 +104,7 @@ class MediaState extends ChangeNotifier {
   /// 新增圖片
   Future<void> addImage({required String name, required String path}) async {
     final image = ImageFile(
-      id: IdUtils.generate(),
+      id: newId(),
       name: name,
       path: path,
       createdAt: DateTime.now(),

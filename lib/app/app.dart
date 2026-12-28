@@ -1,0 +1,80 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../core/theme/app_theme.dart';
+import '../core/utils/dates.dart';
+import '../features/home/state/media_state.dart';
+import '../features/settings/state/settings_controller.dart';
+import '../features/voice/state/voice_state.dart';
+import 'app_dependencies.dart';
+import 'app_shell.dart';
+
+final appMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
+class LearningGoApp extends StatefulWidget {
+  const LearningGoApp(this.dependencies, {super.key, this.home});
+
+  final AppDependencies dependencies;
+
+  /// 測試單一頁面時取代主畫面。
+  final Widget? home;
+
+  @override
+  State<LearningGoApp> createState() => _LearningGoAppState();
+}
+
+class _LearningGoAppState extends State<LearningGoApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(widget.dependencies.onResume()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final deps = widget.dependencies;
+    return MultiProvider(
+      providers: [
+        Provider<AppDependencies>.value(value: deps),
+        Provider<Clock>.value(value: deps.clock),
+        ChangeNotifierProvider.value(value: deps.tasks),
+        ChangeNotifierProvider.value(value: deps.timer),
+        ChangeNotifierProvider.value(value: deps.settings),
+        ChangeNotifierProvider.value(value: deps.reminders),
+        ChangeNotifierProvider(create: (_) => MediaState()..load()),
+        ChangeNotifierProvider(create: (_) => VoiceState()),
+      ],
+      child: Selector<SettingsController, AppearanceMode>(
+        selector: (_, settings) => settings.appearance,
+        builder: (context, appearance, _) => MaterialApp(
+          title: 'LearningGO',
+          debugShowCheckedModeBanner: false,
+          scaffoldMessengerKey: appMessengerKey,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: switch (appearance) {
+            AppearanceMode.system => ThemeMode.system,
+            AppearanceMode.light => ThemeMode.light,
+            AppearanceMode.dark => ThemeMode.dark,
+          },
+          locale: const Locale('zh', 'TW'),
+          supportedLocales: const [Locale('zh', 'TW')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: widget.home ?? const AppShell(),
+        ),
+      ),
+    );
+  }
+}
