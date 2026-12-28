@@ -102,7 +102,9 @@ void main() {
     expect(minuteAxis(61), (max: 90, step: 30));
     expect(minuteAxis(190), (max: 240, step: 60));
     expect(minuteAxis(1300), (max: 1440, step: 360));
-    for (var m = 0; m <= 1440; m++) {
+    // 整個月同一時段的累計會超過 24 小時。
+    expect(minuteAxis(1860), (max: 2160, step: 720));
+    for (var m = 0; m <= 4000; m++) {
       final axis = minuteAxis(m);
       expect(axis.max, greaterThanOrEqualTo(m));
       expect(axis.max ~/ axis.step, lessThanOrEqualTo(4));

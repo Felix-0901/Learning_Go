@@ -47,7 +47,7 @@ class StudyBarChart extends StatelessWidget {
   final double plotHeight;
   final double maxBarWidth;
 
-  static const _axisWidth = 44.0;
+  static const _axisWidth = 52.0;
   static const _labelHeight = 28.0;
 
   @override
@@ -80,6 +80,8 @@ class StudyBarChart extends StatelessWidget {
                 child: Text(
                   _tickLabel(i * axis.step, axis.step),
                   textAlign: TextAlign.right,
+                  maxLines: 1,
+                  softWrap: false,
                   textScaler: TextScaler.noScaling,
                   style: labelStyle,
                 ),

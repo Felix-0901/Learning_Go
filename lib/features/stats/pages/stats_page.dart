@@ -468,7 +468,7 @@ class _DayTable extends StatelessWidget {
                 ),
                 Expanded(
                   child: Text(
-                    d.blocks.map(_range).join('、'),
+                    d.blocks.map(_range).join('\n'),
                     style: context.text.bodySmall,
                   ),
                 ),

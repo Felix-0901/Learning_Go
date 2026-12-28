@@ -147,5 +147,7 @@ int studyStreak(StudyLog log, DateTime now) {
       return (max: step * ticks, step: step);
     }
   }
-  return (max: 1440, step: 360);
+  // 月檢視的單一時段可能累計超過一天，間距改用六小時的倍數。
+  final step = (maxMinutes / 4 / 360).ceil() * 360;
+  return (max: step * (maxMinutes / step).ceil(), step: step);
 }

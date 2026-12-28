@@ -2,7 +2,7 @@ name: learning_go
 description: LearningGO，把每日任務、讀書計時、錄音轉文字與影像強化放在同一個地方的讀書管理 App。
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ^3.13.0
