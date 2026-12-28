@@ -67,6 +67,11 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+      # whisper_ggml 指定的 NDK 版本不在執行環境內，Gradle 自動安裝時又需要先接受授權條款。
+      - name: 安裝 NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.13113456" > /dev/null
       - run: flutter pub get --enforce-lockfile
       - run: flutter build apk --release
 
