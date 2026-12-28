@@ -6,8 +6,12 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>zh-Hant</string>
+	</array>
 	<key>CFBundleDisplayName</key>
-	<string>Learning Go</string>
+	<string>LearningGO</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -27,15 +31,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>This app uses the camera to capture images for enhancement.</string>
+	<string>用來拍攝要強化的講義、白板或筆記照片。</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>This app needs microphone access for recording and speech recognition.</string>
+	<string>用來錄製語音筆記，錄音只會存在這台裝置上。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>This app may save enhanced images to your photo library.</string>
+	<string>用來把強化後的影像存進相簿。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This app needs photo library access to select images.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>This app uses speech recognition to convert your voice to text.</string>
+	<string>用來選取要強化的照片。</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

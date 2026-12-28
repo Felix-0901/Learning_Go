@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 以後：雲端備份只含設定與紀錄；換機直接傳輸沒有 25 MB 限制，連同錄音與影像一起帶走。 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="." />
+        <include domain="root" path="app_flutter" />
+    </device-transfer>
+</data-extraction-rules>
