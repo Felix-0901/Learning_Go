@@ -1,889 +1,211 @@
-# LearningGO 技術文檔
+# 技術文件
 
-> 本文檔詳細記錄 LearningGO Flutter 學習管理應用程式的架構設計、資料模型、服務層與功能模組。
+說明 LearningGO 2.0 的架構、資料格式、主要設計選擇與取捨。操作方式與平台支援請看 [README](README.md)。
 
----
+- [架構](#架構)
+- [資料與儲存](#資料與儲存)
+- [專注計時](#專注計時)
+- [提醒與通知](#提醒與通知)
+- [語音筆記](#語音筆記)
+- [影像強化](#影像強化)
+- [介面設計](#介面設計)
+- [測試與 CI](#測試與-ci)
+- [設計取捨](#設計取捨)
+- [已知限制](#已知限制)
 
-## 目錄
+## 架構
 
-1. [架構總覽](#1-架構總覽)
-2. [資料模型 (Models)](#2-資料模型-models)
-3. [服務層 (Services)](#3-服務層-services)
-4. [功能模組 (Features)](#4-功能模組-features)
-5. [輔助程式碼](#5-輔助程式碼)
-6. [資料流向圖](#6-資料流向圖)
-
----
-
-## 1. 架構總覽
-
-### 1.1 專案結構
-
-```
-lib/
-├── main.dart                 # 應用程式入口
-├── app.dart                  # MaterialApp 與導航配置
-├── core/                     # 核心共用程式碼
-│   ├── constants/            # 常數定義
-│   ├── models/               # 資料模型
-│   ├── services/             # 服務層
-│   ├── utils/                # 工具函數
-│   └── widgets/              # 共用 Widget
-├── features/                 # 功能模組
-│   ├── home/                 # 首頁功能
-│   ├── voice/                # 語音轉文字功能
-│   ├── image_tool/           # 圖片處理功能
-│   └── settings/             # 設定與圖表功能
-└── shared/                   # 跨功能共享資源
+```mermaid
+flowchart TB
+  main[main.dart] --> deps[AppDependencies]
+  deps --> tasks[TasksController]
+  deps --> timer[TimerController]
+  deps --> settings[SettingsController]
+  deps --> voice[VoiceNotes／Recorder／Transcription]
+  deps --> image[ImageToolController]
+  tasks & timer & settings --> coord[ReminderCoordinator] --> sched[ReminderScheduler]
+  tasks & timer & settings & voice --> store[JsonStore] --> kv[(SharedPreferences)]
+  sched --> ng[NotificationGateway]
+  voice --> se[SpeechEngine] & ac[AudioCapture] & ap[AudioPlayback]
+  image --> em[EnhancementModel] & is[ImageSourceGateway]
+  subgraph 平台邊界
+    ng & se & ac & ap & em & is
+  end
 ```
 
-### 1.2 狀態管理模式
+每個功能放在 `lib/features/<功能>/`，依需要分成：
 
-LearningGO 採用 **Provider + ChangeNotifier** 模式進行狀態管理：
+| 資料夾 | 內容 | 可以依賴 |
+|---|---|---|
+| `domain/` | 純 Dart 的模型、演算法與平台介面 | `core/` 與其他功能的 `domain/` |
+| `data/` | 介面的實作：外掛、檔案、模型 | `domain/` 與外掛 |
+| `state/` | `ChangeNotifier`，持有狀態與流程 | `domain/`、`JsonStore`；影像工具另外用到 `data/` 的編解碼與影像庫 |
+| `pages/`、`widgets/` | 畫面 | `state/` 與 `core/` |
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                     MultiProvider                        │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────────────┐ │
-│  │  TodoState  │ │HomeworkState│ │    TimerState       │ │
-│  └─────────────┘ └─────────────┘ └─────────────────────┘ │
-│  ┌─────────────┐ ┌─────────────────┐ ┌───────────────┐   │
-│  │ MediaState  │ │AnnouncementState│ │  VoiceState   │   │
-│  └─────────────┘ └─────────────────┘ └───────────────┘   │
-└─────────────────────────────────────────────────────────┘
-                           │
-                           ▼
-               ┌─────────────────────┐
-               │   LearningGOApp     │
-               │   (MaterialApp)     │
-               └─────────────────────┘
-```
+`AppDependencies` 是唯一的組裝點：建立所有物件並以建構子注入，沒有單例。測試以假的平台實作與可撥動的時鐘組出同一套物件，因此能在一般的 `flutter test` 裡跑完整流程。
 
-### 1.3 三層架構
+狀態以 `provider` 提供。計時器每秒的走動另外由 `TimerController.ticks` 發出，只有顯示秒數的元件會重繪。
 
-```
-┌─────────────────────────────────────────┐
-│              UI Layer (Pages)           │
-│   HomePage, VoicePage, ImageToolPage,   │
-│   SettingsPage                          │
-└─────────────────┬───────────────────────┘
-                  │ Consumer / Selector
-                  ▼
-┌─────────────────────────────────────────┐
-│           State Layer (States)          │
-│   TodoState, HomeworkState, TimerState, │
-│   MediaState, AnnouncementState,        │
-│   VoiceState                            │
-└─────────────────┬───────────────────────┘
-                  │ 呼叫
-                  ▼
-┌─────────────────────────────────────────┐
-│         Service Layer (Services)        │
-│   StorageService, NotificationService,  │
-│   MediaService, OnnxService, STTService │
-└─────────────────────────────────────────┘
-```
+原生外掛都藏在介面後面。`whisper_ggml` 依賴 `dart:ffi`，網頁無法編譯，由 `speech_engine_factory.dart` 的條件式匯入換成不支援的替代實作；其餘在執行時依平台選擇。
 
-### 1.4 應用程式入口
+## 資料與儲存
 
-#### `main.dart`
+資料以 JSON 字串存在 `SharedPreferences`，鍵名與欄位自第一版沿用，升級後原地可讀。
 
-```dart
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+| 鍵 | 內容 |
+|---|---|
+| `todos` | 待辦：`id`、`title`、`desc`、`due`、`doneAt` |
+| `homeworks` | 作業：另有 `content`、`hasDueTime`、`reminderType`、`reminderAt`、`color` |
+| `timerDaily` | 每日紀錄：`date`、`seconds`、`sessions[{start, end}]` |
+| `cfg` | `todayGoalSeconds`、`lastTimerMode`、`lastCountdownSeconds` |
+| `activeSession` | 進行中的計時：`mode`、`targetSeconds`、`segments[{start, end}]` |
+| `audioFiles` | 語音筆記：`id`、`name`、`path`、`createdAt`、`durationMs`、`transcript` |
+| `settings`、`voiceSettings` | 外觀、每日提醒、轉寫語言 |
 
-  // 1. 初始化通知服務
-  await NotificationService().init();
+2.0 新增的欄位都是選填。容易誤解的幾點：
 
-  // 2. 建立所有 State 實例
-  final todoState = TodoState();
-  final homeworkState = HomeworkState();
-  // ... 其他 State
+- `due` 在沒有 `hasDueTime` 時只代表日期，截止時刻是**當天結束**。舊版選日期會存成 00:00，也會夾帶建立當下的時分，兩者都不能當成時間使用。
+- `reminderType` 存的是舊版的英文選項文字（例如 `1 day before (9am)`），由 `ReminderRule.wireName` 對應，不能更動。
+- `path` 只存檔名。iOS 每次更新都會換容器路徑，絕對路徑會失效；讀到舊的絕對路徑時只取檔名。
 
-  // 3. 載入所有資料
-  await Future.wait([
-    todoState.load(),
-    homeworkState.load(),
-    // ...
-  ]);
+**容錯。** `JsonStore` 逐筆解碼，壞掉的那一筆略過，並把整份原始內容另存到 `<鍵>.corrupt`，避免下次儲存把還救得回來的資料蓋掉。寫入失敗會在畫面上告知。
 
-  // 4. 安排每日午夜檢查
-  await announcementState.scheduleDailyMidnightCheck();
+**檔案。** 錄音在 `Documents/audios/`，影像在 `originals/` 與 `processed/`。影像庫以檔案系統為準，不另外維護索引：原圖 `img_<時間>.<副檔名>`、結果 `img_<時間>__<風格>.jpg`，雙底線前相同即為一組。
 
-  // 5. 啟動應用程式
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => todoState),
-        // ...
-      ],
-      child: const LearningGOApp(),
-    ),
-  );
-}
+**備份。** 匯出 `todos`、`homeworks`、`timerDaily`、`cfg`、`settings`。匯入時先驗證每一筆，任何一筆讀不懂就整份拒絕，不會只還原一半。
+
+## 專注計時
+
+```mermaid
+stateDiagram-v2
+  [*] --> 待命
+  待命 --> 計時中: 開始
+  計時中 --> 暫停: 暫停
+  暫停 --> 計時中: 繼續
+  計時中 --> 已完成: 倒數到期
+  計時中 --> 待命: 結束並記錄／放棄
+  暫停 --> 待命: 結束並記錄／放棄
+  已完成 --> 待命: 確認
+  [*] --> 待確認: 開啟時發現碼錶連續跑超過六小時
+  待確認 --> 待命: 選擇保留多少
 ```
 
-#### `app.dart`
+`FocusSession` 只記錄每次開始與暫停的**時刻**，經過的秒數永遠由時鐘推算，沒有累加的計數器。因此：
 
-- 使用 `IndexedStack` 配合延遲載入機制
-- 底部導航列包含四個頁面：Home、Voice to Text、Image Tool、Charts
-- 主題配置：Material 3、iOS 風格日期選擇器
+- 進入背景、被系統回收或重新開機都不影響結果，也不需要背景服務或定時存檔。
+- 倒數以目標為上限。手機在背景放了三小時，仍然只記 25 分鐘。
+- 結束時 `sliceByDay` 依午夜把每一段切開，跨日的時間分別記到兩天；結束在午夜寫成 `24:00`。
+- 暫停會拆成兩段，休息時間不會出現在時段圖上。
+- 不滿一分鐘的片段計入總秒數，但在時間軸上沒有寬度，不另外記錄。
 
----
+舊版的 `activeSession` 每分鐘就把部分秒數寫進當日紀錄，`LegacyActiveSession` 只帶入還沒入帳的部分。
 
-## 2. 資料模型 (Models)
+## 提醒與通知
 
-所有資料模型位於 `lib/core/models/`，皆為不可變類別（immutable class），支援：
-- JSON 序列化/反序列化
-- `copyWith` 方法
-- `==` 與 `hashCode` 覆寫
+排程採宣告式：`ReminderPlan.build` 由任務、計時與設定算出「此刻應該有哪些通知」，`ReminderScheduler` 與上次套用的結果比對，只處理差異。新增、改期、完成、刪除都走同一條路，不會有漏掉取消的情況。
 
-### 2.1 Todo（待辦事項）
+- 啟動時先清掉所有待送排程再重排，舊版留下的通知一併處理。
+- 回到前景時重新確認授權與時區。
+- 已到時間的通知不取消。倒數在背景到期時，App 結算與系統送出幾乎同時發生，取消會把使用者正要收到的那一則收回。
+- iOS 每個 App 最多 64 則待送通知，作業提醒取最近的 56 則。
+- 授權延後到第一次設定提醒或倒數時才詢問。
+- 計時結束使用 Android 精確鬧鐘；Android 14 起預設不給權限，未授權時退回允許誤差的排程，提醒頁會說明並提供授權入口。
 
-**檔案**: `lib/core/models/todo.dart`
+## 語音筆記
 
-| 欄位 | 型別 | 必填 | 說明 |
-|------|------|------|------|
-| `id` | `String` | ✓ | 唯一識別碼 (UUID) |
-| `title` | `String` | ✓ | 待辦標題 |
-| `desc` | `String` | ✓ | 詳細描述 |
-| `due` | `DateTime` | ✓ | 到期日期時間 |
-| `doneAt` | `DateTime?` | ✗ | 完成時間（null 表示未完成） |
+錄音為單聲道 AAC 64 kbps，停止後自動存成筆記。轉寫使用 whisper.cpp 的 `base` 多語言模型。
 
-**計算屬性**:
-- `isDone`: `bool` - 是否已完成 (`doneAt != null`)
+模型安裝由 `WhisperModelStore` 負責：
 
-**JSON 格式**:
-```json
-{
-  "id": "uuid-string",
-  "title": "完成作業",
-  "desc": "數學第三章",
-  "due": "2025-11-30T23:59:00.000",
-  "doneAt": null
-}
+1. 裝置上的檔案大小與 ggml 識別碼都正確，就直接使用。
+2. 否則從安裝檔複製。沒有拉取 Git LFS 就建置時，內建的會是一百多位元組的指標檔，檢查不過就跳過。
+3. 仍然沒有，徵求使用者同意後下載，可取消，完成後核對 SHA-256。
+
+寫入都先到 `.part` 檔，確認完整才更名，中途失敗不會留下看似可用的檔案。
+
+選擇中文時以一句繁體中文作為起始提示，引導 Whisper 輸出繁體；各段獨立解碼（`maxContext: 0`），避免長錄音裡同一句話不斷重複。失敗與「沒有偵測到語音」是兩種不同的結果，不會混在一起。
+
+## 影像強化
+
+### 模型
+
+四個模型都是純卷積的殘差網路（輸出 = 輸入 + 殘差），固定輸入 `1×3×224×224`。以測試影像觀察到的行為：
+
+| 風格 | 參數量 | 行為 |
+|---|---:|---|
+| 保守 | 2.44 M | 幾乎保留原貌，邊緣略為銳利 |
+| 次保守 | 2.99 M | 降低亮度，色調偏黃 |
+| 中等 | 1.43 M | 輕微提高清晰度，明暗大致不變 |
+| 激進 | 0.83 M | 大幅提亮；正常曝光的照片會過曝 |
+
+因此平均亮度低於 70（0–255）的照片預設「激進」，其餘預設「中等」。
+
+### 為什麼不直接放大模型輸出
+
+舊流程把照片壓成 224×224 推論，再把結果放大，細節全部遺失。以原解析度逐塊推論能得到理想結果，但每塊約需 1 秒（四核心電腦），一張 1200 萬像素的照片要切成 460 塊以上，手機上不可行。
+
+現在的做法是 fast guided filter：
+
+```mermaid
+flowchart LR
+  P[原圖] -->|縮小| G[200×200]
+  G -->|鏡射補邊 12| M[ONNX 模型]
+  M -->|裁回| T[200×200 結果]
+  G & T --> F["每個位置擬合 結果 ≈ a × 原圖 + b"]
+  F -->|a、b 放大| A[套用到原圖]
+  P --> A --> O[原解析度輸出]
 ```
 
----
+色調與明暗來自模型，細節來自原圖，推論仍然只有一次。以逐塊推論為基準，三張測試影像乘四個模型的平均：
 
-### 2.2 Homework（作業）
+| 方法 | PSNR | SSIM |
+|---|---:|---:|
+| 舊：直接放大 | 25.0 dB | 0.782 |
+| 新：guided filter | **33.3 dB** | **0.955** |
 
-**檔案**: `lib/core/models/homework.dart`
+可用 `python tool/evaluate_enhancement.py` 重現。差距最大的是「激進」處理正常曝光的人像（21.5 dB），因為模型在那裡本來就會大量過曝。
 
-| 欄位 | 型別 | 必填 | 說明 |
-|------|------|------|------|
-| `id` | `String` | ✓ | 唯一識別碼 (UUID) |
-| `title` | `String` | ✓ | 作業標題 |
-| `content` | `String` | ✓ | 作業內容描述 |
-| `due` | `DateTime` | ✓ | 截止日期時間 |
-| `reminderType` | `String?` | ✗ | 提醒類型：`'none'`, `'custom'` 等 |
-| `reminderAt` | `DateTime?` | ✗ | 自訂提醒時間 |
-| `color` | `String?` | ✗ | 顏色標籤（hex 或名稱） |
-| `doneAt` | `DateTime?` | ✗ | 完成時間 |
+### 其他細節
 
-**計算屬性**:
-- `isDone`: `bool` - 是否已完成
+- 解碼使用平台解碼器，支援 HEIC 並套用 EXIF 方向；縮放、套用與編碼在背景 isolate。
+- 強度調整等同於把結果以該透明度疊在原圖上，預覽不必重新運算；存檔時才以完整解析度套用。
+- 輸出為 JPEG 品質 95，最長邊上限 4096。
 
----
+## 介面設計
 
-### 2.3 TimerRecord（計時記錄）
+- 顏色依用途命名，定義在 `AppPalette`：讀書時間綠、待辦藍綠、作業橘、達標金，藍色只用在可以操作的元件。明暗兩組各自挑選，文字對比皆達 4.5:1。
+- 間距落在 4／8 的格線；頁面留白在手機為 16、寬螢幕為 24。圖示按鈕與勾選框的觸控範圍大於圖形，以位移讓圖形本身對齊留白。
+- 版面依可用寬度分級：小於 600 為底部導覽，600 以上為側邊導覽，960 以上展開文字；首頁內容寬度達 760 改為兩欄。
+- 圖表以元件自繪，每根長條都有語意標籤，並提供表格檢視。
 
-**檔案**: `lib/core/models/timer_record.dart`
+## 測試與 CI
 
-#### StudySession（學習時段）
+| 範圍 | 內容 |
+|---|---|
+| 運算 | 計時切日、舊資料轉換、統計、提醒時間換算、影像縮放與 guided filter |
+| 狀態 | 儲存容錯、模型安裝與下載（本機 HTTP 伺服器）、錄音中斷、轉寫失敗與重試 |
+| 畫面 | 完整流程；四種尺寸乘兩種字級的所有頁面不溢位；觸控目標、標籤與文字對比 |
+| 整合 | 在 Linux 桌面版載入四個真正的 ONNX 模型，從選圖跑到存檔 |
 
-| 欄位 | 型別 | 必填 | 說明 |
-|------|------|------|------|
-| `start` | `String` | ✓ | 開始時間 (`"HH:mm"` 格式) |
-| `end` | `String` | ✓ | 結束時間 (`"HH:mm"` 格式) |
+CI（`.github/workflows/ci.yml`）只有讀取權限，不拉取 Git LFS。
 
-#### TimerRecord（每日計時記錄）
+## 設計取捨
 
-| 欄位 | 型別 | 必填 | 說明 |
-|------|------|------|------|
-| `date` | `String` | ✓ | 日期 (`"yyyy-MM-dd"` 格式) |
-| `seconds` | `int` | ✓ | 當日累計學習秒數 |
-| `sessions` | `List<StudySession>` | ✗ | 學習時段列表 |
+**保留 SharedPreferences，沒有改用資料庫。** 資料量小（一年約數十 KB），每次整份讀寫沒有負擔，而且舊資料原地可用。代價是沒有查詢能力，也無法跨裝置同步；要加入同步時應改用資料庫，`KeyValueStore` 是替換點。
 
-**方法**:
-- `addSession(StudySession)`: 新增學習時段
-- `addSeconds(int)`: 增加秒數
+**保留 provider。** 現有規模用 `ChangeNotifier` 加建構子注入就足夠，換框架不會解決實際問題。
 
----
+**模型仍打包進安裝檔。** 離線即可使用，代價是安裝檔多出約 141 MB。不想打包時移除 `pubspec.yaml` 的資產即可，App 會改成詢問下載。
 
-### 2.4 AudioFile（音檔）
+**圖表不用套件。** 只需要長條圖與時間軸，自繪約四百行，換得完整的語意標籤與樣式控制。
 
-**檔案**: `lib/core/models/audio_file.dart`
+**`applicationId` 仍是 `com.example.learning_go`。** 更改會讓系統視為另一個 App，既有資料不會帶過去。上架前必須更換，屆時可用「匯出備份」搬移資料。
 
-| 欄位 | 型別 | 必填 | 說明 |
-|------|------|------|------|
-| `id` | `String` | ✓ | 唯一識別碼 |
-| `name` | `String` | ✓ | 檔案顯示名稱 |
-| `path` | `String` | ✓ | 檔案完整路徑 |
-| `createdAt` | `DateTime?` | ✗ | 建立時間 |
-| `recordedAt` | `DateTime?` | ✗ | 錄音時間 |
+## 已知限制
 
----
-
-### 2.5 ImageFile（圖片檔案）
-
-**檔案**: `lib/core/models/image_file.dart`
-
-| 欄位 | 型別 | 必填 | 說明 |
-|------|------|------|------|
-| `id` | `String` | ✓ | 唯一識別碼 |
-| `name` | `String` | ✓ | 檔案顯示名稱 |
-| `path` | `String` | ✓ | 檔案完整路徑 |
-| `createdAt` | `DateTime` | ✓ | 建立時間 |
-
----
-
-### 2.6 Announcement（公告）
-
-**檔案**: `lib/core/models/announcement.dart`
-
-| 欄位 | 型別 | 必填 | 說明 |
-|------|------|------|------|
-| `id` | `String` | ✓ | 唯一識別碼 |
-| `title` | `String` | ✓ | 公告標題 |
-| `body` | `String` | ✓ | 公告內容 |
-| `at` | `DateTime` | ✓ | 發布時間 |
-
----
-
-## 3. 服務層 (Services)
-
-服務層位於 `lib/core/services/`，採用**單例模式**提供全域存取。
-
-### 3.1 StorageService（本地儲存服務）
-
-**檔案**: `lib/core/services/storage_service.dart`
-
-**依賴**: `shared_preferences`
-
-**責任**: 封裝 SharedPreferences，提供 JSON 資料的本地持久化。
-
-| 方法 | 參數 | 回傳 | 說明 |
-|------|------|------|------|
-| `init()` | - | `Future<void>` | 初始化（可選，首次使用時自動初始化） |
-| `setJson(key, value)` | `String`, `Object` | `Future<void>` | 儲存 JSON 物件 |
-| `getList(key)` | `String` | `Future<List>` | 讀取 List 資料 |
-| `getMap(key)` | `String` | `Future<Map>` | 讀取 Map 資料 |
-| `getString(key)` | `String` | `Future<String?>` | 讀取字串 |
-| `setString(key, value)` | `String`, `String` | `Future<void>` | 儲存字串 |
-| `getInt(key)` | `String` | `Future<int?>` | 讀取整數 |
-| `setInt(key, value)` | `String`, `int` | `Future<void>` | 儲存整數 |
-| `getBool(key)` | `String` | `Future<bool?>` | 讀取布林值 |
-| `setBool(key, value)` | `String`, `bool` | `Future<void>` | 儲存布林值 |
-| `remove(key)` | `String` | `Future<void>` | 刪除指定鍵值 |
-| `clear()` | - | `Future<void>` | 清除所有資料 |
-
-**使用方式**:
-```dart
-await StorageService.instance.setJson('todos', todoList);
-final list = await StorageService.instance.getList('todos');
-```
-
-**向後相容**:
-保留 `KV` 類別作為舊版 API 的別名。
-
----
-
-### 3.2 NotificationService（通知服務）
-
-**檔案**: `lib/core/services/notification_service.dart`
-
-**依賴**: `flutter_local_notifications`, `timezone`
-
-**責任**: 管理本地通知的初始化、排程與顯示。
-
-| 方法 | 參數 | 回傳 | 說明 |
-|------|------|------|------|
-| `init()` | - | `Future<void>` | 初始化通知與時區 |
-| `showNow(id, title, body, payload?)` | `int`, `String`, `String`, `String?` | `Future<void>` | 立即顯示通知 |
-| `scheduleAt(id, title, body, when, payload?)` | `int`, `String`, `String`, `DateTime`, `String?` | `Future<void>` | 指定時間排程通知 |
-| `scheduleDailyMidnight(id, title, body, payload?)` | `int`, `String`, `String`, `String?` | `Future<void>` | 每日午夜重複通知 |
-| `cancel(id)` | `int` | `Future<void>` | 取消指定通知 |
-| `cancelAll()` | - | `Future<void>` | 取消所有通知 |
-
-**通知頻道**:
-- `general_channel`: 一般通知
-- `schedule_channel`: 排程通知
-- `daily_channel`: 每日通知
-
----
-
-### 3.3 MediaService（媒體服務）
-
-**檔案**: `lib/core/services/media_service.dart`
-
-**依賴**: `path_provider`, `record`, `image_picker`, `gal`
-
-**責任**: 管理圖片與音檔的儲存、錄音、相機拍照等操作。
-
-#### 目錄結構
-```
-Documents/
-├── originals/    # 原始圖片
-├── processed/    # 處理後圖片
-└── audios/       # 音檔
-```
-
-#### 圖片操作
-
-| 方法 | 說明 |
-|------|------|
-| `listOriginalImages()` | 列出所有原始圖片 |
-| `listProcessedImages()` | 列出所有處理後圖片 |
-| `saveAsOriginal(file)` | 儲存為原始圖片 |
-| `saveAsProcessed(file)` | 儲存為處理後圖片 |
-| `deleteOriginal(file)` | 刪除原始圖片 |
-| `deleteProcessed(file)` | 刪除處理後圖片 |
-| `saveProcessedToDevice(file, album?)` | 匯出至系統相簿 |
-| `pickFromGallery()` | 從相簿選取圖片 |
-| `captureFromCamera()` | 使用相機拍照 |
-| `saveBytesToApp(bytes, name)` | 儲存二進位資料 |
-
-#### 錄音操作
-
-| 方法 | 說明 |
-|------|------|
-| `canRecord()` | 檢查麥克風權限 |
-| `startRecord()` | 開始錄音，回傳檔案路徑 |
-| `stopRecord()` | 停止錄音，回傳檔案路徑 |
-| `ingestAudio(source)` | 匯入外部音檔到 App |
-
-**錄音格式**: AAC-LC, 128kbps, 44.1kHz, 單聲道
-
----
-
-### 3.4 OnnxService（ONNX 推論服務）
-
-**檔案**: `lib/core/services/onnx_service.dart`
-
-**依賴**: `onnxruntime`, `image`
-
-**責任**: 載入 ONNX 模型並執行圖片處理推論。
-
-| 方法 | 參數 | 回傳 | 說明 |
-|------|------|------|------|
-| `run(imageBytes, modelName)` | `Uint8List`, `String` | `Future<Uint8List>` | 執行推論並回傳處理後圖片 |
-
-**可用模型**:
-- `medium.onnx` - 中等強度
-- `sub-conservative.onnx` - 次保守
-- `conservative.onnx` - 保守
-- `radical.onnx` - 激進
-
-**處理流程**:
-1. 載入/切換模型（延遲載入，模型不變則不重複載入）
-2. 前處理：調整為 224×224，正規化為 Float32
-3. 執行推論
-4. 後處理：還原至原始尺寸，輸出 PNG
-
----
-
-### 3.5 STTService（語音轉文字服務）
-
-**檔案**: `lib/core/services/stt_service.dart`
-
-**依賴**: `whisper_ggml`
-
-**責任**: 使用 Whisper 模型進行離線語音轉文字。
-
-| 方法 | 參數 | 回傳 | 說明 |
-|------|------|------|------|
-| `init()` | - | `Future<bool>` | 初始化模型 |
-| `transcribeFile(filePath, lang?)` | `String`, `String` | `Future<String>` | 轉寫音檔 |
-
-**屬性**:
-- `isReady`: `bool` - 模型是否已載入
-
-**模型**: `ggml-base.bin`（從 assets 載入或自動下載）
-
-**支援語言**: `'auto'`（自動偵測，支援中英混合）
-
----
-
-## 4. 功能模組 (Features)
-
-### 4.1 Home 模組
-
-**路徑**: `lib/features/home/`
-
-#### 頁面
-
-| 頁面 | 檔案 | 說明 |
-|------|------|------|
-| `HomePage` | `pages/home_page.dart` | 主頁面，顯示 Daily Task、To-Do、Homework、Study Timer |
-| `NotificationsPage` | `pages/notifications_page.dart` | 通知中心頁面 |
-
-#### 狀態類別
-
-##### TodoState
-
-**檔案**: `state/todo_state.dart`
-
-**Storage Key**: `'todos'`
-
-| 屬性/方法 | 說明 |
-|----------|------|
-| `todos` | 所有待辦事項（不可變列表） |
-| `visibleTodos` | 未完成的待辦（依到期日排序） |
-| `todayTodos(now)` | 今天到期的待辦 |
-| `todayDoneCount(now)` | 今天完成數量 |
-| `todayTotalCount(now)` | 今天總數量 |
-| `load()` | 從 Storage 載入資料 |
-| `add(title, desc, due)` | 新增待辦 |
-| `update(id, title, desc, due)` | 更新待辦 |
-| `complete(id)` | 標記完成 |
-| `uncomplete(id)` | 取消完成 |
-| `remove(id)` | 刪除待辦 |
-| `getById(id)` | 根據 ID 取得待辦 |
-
-##### HomeworkState
-
-**檔案**: `state/homework_state.dart`
-
-**Storage Key**: `'homeworks'`
-
-| 屬性/方法 | 說明 |
-|----------|------|
-| `homeworks` | 所有作業（不可變列表） |
-| `visibleHomeworks` | 未完成的作業（依到期日排序） |
-| `todayHomeworks(now)` | 今天到期的作業 |
-| `load()` | 從 Storage 載入並重新安排提醒 |
-| `add(...)` | 新增作業（含提醒排程） |
-| `update(homework)` | 更新作業 |
-| `complete(id)` | 標記完成 |
-| `uncomplete(id)` | 取消完成 |
-| `remove(id)` | 刪除作業 |
-
-**特殊功能**: 自動安排本地通知提醒
-
-##### TimerState
-
-**檔案**: `state/timer_state.dart`
-
-**Storage Keys**: `'timerDaily'`, `'cfg'`
-
-| 屬性/方法 | 說明 |
-|----------|------|
-| `todayGoalSeconds` | 今日目標秒數 |
-| `lastTimerMode` | 上次計時模式（`'stopwatch'` / `'countdown'`） |
-| `lastCountdownSeconds` | 上次倒數秒數 |
-| `isStudying` | 是否正在學習中 |
-| `todaySeconds` | 今天學習秒數 |
-| `todayProgress` | 今日進度比例 (0.0 ~ 1.0) |
-| `goalReached` | 是否達成目標 |
-| `secondsForDate(date)` | 取得指定日期學習秒數 |
-| `sessionsForDate(date)` | 取得指定日期學習時段 |
-| `addTodaySeconds(secs)` | 增加今天學習秒數 |
-| `setGoalSeconds(secs)` | 設定今日目標 |
-| `startStudySession()` | 開始學習時段 |
-| `endStudySession()` | 結束學習時段 |
-| `allRecords` | 所有計時記錄 |
-
-##### MediaState
-
-**檔案**: `state/media_state.dart`
-
-**Storage Keys**: `'audioFiles'`, `'images'`
-
-| 屬性/方法 | 說明 |
-|----------|------|
-| `audioFiles` | 所有音檔 |
-| `images` | 所有圖片 |
-| `currentImage` | 當前選擇的圖片 |
-| `isImageProcessed` | 圖片是否已處理 |
-| `addAudio(name, path)` | 新增音檔 |
-| `renameAudio(id, name)` | 重新命名音檔 |
-| `removeAudio(id)` | 刪除音檔 |
-| `addImage(name, path)` | 新增圖片 |
-| `removeImage(id)` | 刪除圖片 |
-| `setCurrentImage(file)` | 設定當前圖片 |
-| `markProcessed(value)` | 標記圖片已處理 |
-| `clearCurrentImage()` | 清除當前圖片 |
-
-##### AnnouncementState
-
-**檔案**: `state/announcement_state.dart`
-
-**Storage Key**: `'announcements'`
-
-| 屬性/方法 | 說明 |
-|----------|------|
-| `announcements` | 所有公告（最新在前） |
-| `push(title, body)` | 新增公告 |
-| `remove(id)` | 刪除公告 |
-| `clearAll()` | 清除所有公告 |
-| `scheduleDailyMidnightCheck()` | 安排每日午夜檢查通知 |
-
-#### 小工具
-
-| 小工具 | 檔案 | 說明 |
-|--------|------|------|
-| `SectionCard` | `widgets/section_card.dart` | 區塊卡片容器 |
-| `TodoListItem` | `widgets/todo_list_item.dart` | 待辦事項列表項 |
-| `HomeworkListItem` | `widgets/homework_list_item.dart` | 作業列表項 |
-| `RingProgress` | `widgets/ring_progress.dart` | 環形進度指示器 |
-| `AddTodoSheet` | `widgets/todo_homework_sheets.dart` | 新增/編輯待辦的 Bottom Sheet |
-| `AddHomeworkSheet` | `widgets/todo_homework_sheets.dart` | 新增/編輯作業的 Bottom Sheet |
-| `TimerSheet` | `widgets/timer_sheets.dart` | 計時器 Bottom Sheet |
-
----
-
-### 4.2 Voice 模組
-
-**路徑**: `lib/features/voice/`
-
-#### 頁面
-
-| 頁面 | 檔案 | 說明 |
-|------|------|------|
-| `VoicePage` | `pages/voice_page.dart` | 語音轉文字主頁面 |
-| `AudioLibraryPage` | `pages/audio_library_page.dart` | 音檔庫頁面 |
-
-#### 狀態類別
-
-##### VoiceState
-
-**檔案**: `state/voice_state.dart`
-
-| 屬性/方法 | 說明 |
-|----------|------|
-| `voiceText` | 轉寫後的文字 |
-| `voiceTranscribing` | 是否正在轉寫中 |
-| `recording` | 是否正在錄音 |
-| `recordingPath` | 當前錄音檔路徑 |
-| `setVoiceText(value)` | 設定轉寫文字 |
-| `setVoiceTranscribing(value)` | 設定轉寫狀態 |
-| `setRecording(value, path?)` | 設定錄音狀態 |
-| `clear()` | 清除所有狀態 |
-| `clearRecordingPath()` | 清除錄音路徑 |
-
-#### 資料流向
-
-```
-┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-│ VoicePage   │────▶│ VoiceState  │     │  STTService │
-│             │     │             │     │             │
-│ • 錄音按鈕  │     │ • recording │     │ • Whisper   │
-│ • 轉寫按鈕  │     │ • voiceText │     │             │
-└─────────────┘     └─────────────┘     └─────────────┘
-       │                                       ▲
-       │                                       │
-       ▼                                       │
-┌─────────────┐                                │
-│MediaService │────────────────────────────────┘
-│ • 錄音功能  │       音檔路徑
-└─────────────┘
-```
-
----
-
-### 4.3 ImageTool 模組
-
-**路徑**: `lib/features/image_tool/`
-
-#### 頁面
-
-| 頁面 | 檔案 | 說明 |
-|------|------|------|
-| `ImageToolPage` | `pages/image_tool_page.dart` | 圖片處理主頁面 |
-| `ImageLibraryPage` | `pages/image_library_page.dart` | 圖片庫頁面 |
-
-#### 功能流程
-
-```
-┌───────────────────┐
-│   選擇圖片來源    │
-│ • 相簿 / 相機     │
-└─────────┬─────────┘
-          ▼
-┌───────────────────┐
-│   選擇處理模型    │
-│ • Medium          │
-│ • Sub-Conservative│
-│ • Conservative    │
-│ • Radical         │
-└─────────┬─────────┘
-          ▼
-┌───────────────────┐
-│   OnnxService     │
-│   執行推論        │
-└─────────┬─────────┘
-          ▼
-┌───────────────────┐
-│   顯示處理結果    │
-│ • 下載到相簿      │
-│ • 儲存到 App      │
-└───────────────────┘
-```
-
----
-
-### 4.4 Settings 模組（圖表）
-
-**路徑**: `lib/features/settings/`
-
-#### 頁面
-
-| 頁面 | 檔案 | 說明 |
-|------|------|------|
-| `SettingsPage` | `pages/settings_page.dart` | 學習統計圖表頁面 |
-
-#### 圖表類型
-
-| 圖表 | 說明 |
-|------|------|
-| Today's Study | 今日學習時間軸（中心 ± 3 小時） |
-| This Week | 本週學習長條圖 |
-| This Month | 本月學習長條圖 |
-| Distribution | 學習時段分布表 |
-
-**依賴**: `fl_chart`
-
----
-
-## 5. 輔助程式碼
-
-### 5.1 AppColors（顏色常數）
-
-**檔案**: `lib/core/constants/app_colors.dart`
-
-```dart
-class AppColors {
-  // iOS 主要藍色
-  static const accent = Color(0xFF007AFF);
-
-  // 主色系
-  static const primary = Color(0xFFFFD54F);
-
-  // 柔和背景色
-  static const softBlue = Color(0xFFD9ECFF);
-  static const softCyan = Color(0xFFE4F7F4);
-  static const softOrange = Color(0xFFFFEFE2);
-  static const softGray = Color(0xFFF0F1F3);
-  static const softRed = Color(0xFFFFEBEE);
-  static const lightBlue = Color(0xFFD6E6FF);
-
-  // 功能色
-  static const green = Color(0xFF1DB954);
-  static const gold = Color(0xFFFFC107);
-  static const error = Color(0xFFE53935);
-
-  // 文字色
-  static const textPrimary = Color(0xFF212121);
-  static const textSecondary = Color(0xFF757575);
-  static const textHint = Color(0xFFBDBDBD);
-}
-```
-
-**共用輸入框樣式**:
-```dart
-InputDecoration inputDecoration({
-  String? hint,
-  EdgeInsetsGeometry? contentPadding,
-  String? errorText,
-});
-```
-
----
-
-### 5.2 FormatUtils（格式化工具）
-
-**檔案**: `lib/core/utils/format.dart`
-
-**依賴**: `intl`
-
-| 方法 | 說明 | 範例 |
-|------|------|------|
-| `humanDue(DateTime)` | 人類可讀到期日 | `"Mon, Dec 25"` |
-| `hhmm(int seconds)` | 秒數轉 HH:mm | `"02:30"` |
-| `hhmmss(int seconds)` | 秒數轉 HH:mm:ss | `"02:30:45"` |
-| `todayKey()` | 今天日期字串 | `"2025-11-30"` |
-| `isSameDay(a, b)` | 判斷同一天 | `true/false` |
-| `isToday(DateTime)` | 判斷是否今天 | `true/false` |
-
-**預設格式化器**:
-- `dateFmt`: `yyyy-MM-dd`
-- `timeFmt`: `HH:mm`
-- `dateTimeFmt`: `yyyy-MM-dd HH:mm`
-
----
-
-### 5.3 IdUtils（ID 產生工具）
-
-**檔案**: `lib/core/utils/id.dart`
-
-**依賴**: `uuid`
-
-| 方法 | 說明 |
-|------|------|
-| `generate()` | 產生新的 UUID v4 |
-| `hashId(String seed)` | 根據種子產生 hash ID（用於通知 ID） |
-
----
-
-### 5.4 ios_time_picker（iOS 風格時間選擇器）
-
-**檔案**: `lib/core/widgets/ios_time_picker.dart`
-
-提供跨平台的時間、日期、倒數選擇器，在 iOS/macOS 上使用 Cupertino 風格，其他平台使用 Material 風格。
-
-| 函數 | 說明 |
-|------|------|
-| `pickTime(context, initial, ...)` | 時間選擇器 |
-| `pickDate(context, initial, ...)` | 日期選擇器 |
-| `pickCountdown(context, initial, ...)` | 倒數時間選擇器 |
-
----
-
-### 5.5 SectionCard（區塊卡片）
-
-**檔案**: `lib/features/home/widgets/section_card.dart`
-
-通用的卡片容器元件，用於首頁各區塊。
-
-| 參數 | 型別 | 說明 |
-|------|------|------|
-| `title` | `String` | 左上角標題 |
-| `child` | `Widget` | 內容區塊 |
-| `trailing` | `Widget?` | 右上角小按鈕 |
-| `tint` | `Color?` | 卡片底色 |
-| `expandChild` | `bool` | 是否讓 child 撐滿剩餘高度 |
-| `height` | `double?` | 卡片固定高度 |
-| `outerMargin` | `EdgeInsetsGeometry` | 卡片外圍間距 |
-| `headerPadding` | `EdgeInsetsGeometry` | 標題列內距 |
-| `contentPadding` | `EdgeInsetsGeometry` | 內容區域內距 |
-| `borderRadius` | `BorderRadius` | 邊角圓角 |
-| `titleStyle` | `TextStyle?` | 標題樣式 |
-
----
-
-## 6. 資料流向圖
-
-### 6.1 整體資料流
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        UI Layer                              │
-│  ┌──────────┐ ┌──────────┐ ┌──────────────┐ ┌────────────┐  │
-│  │ HomePage │ │VoicePage │ │ImageToolPage │ │SettingsPage│  │
-│  └────┬─────┘ └────┬─────┘ └──────┬───────┘ └─────┬──────┘  │
-└───────┼────────────┼───────────────┼───────────────┼─────────┘
-        │            │               │               │
-        │ Consumer   │ Consumer      │ Consumer      │ Consumer
-        │ Selector   │               │               │
-        ▼            ▼               ▼               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                       State Layer                            │
-│  ┌───────────┐ ┌─────────────┐ ┌───────────┐ ┌───────────┐  │
-│  │ TodoState │ │HomeworkState│ │TimerState │ │ MediaState│  │
-│  └─────┬─────┘ └──────┬──────┘ └─────┬─────┘ └─────┬─────┘  │
-│  ┌─────┴─────────────────────────────┴─────────────┴─────┐  │
-│  │              AnnouncementState, VoiceState            │  │
-│  └───────────────────────────┬───────────────────────────┘  │
-└──────────────────────────────┼───────────────────────────────┘
-                               │
-                               │ 呼叫服務
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                      Service Layer                           │
-│  ┌──────────────┐ ┌───────────────────┐ ┌──────────────┐    │
-│  │StorageService│ │NotificationService│ │ MediaService │    │
-│  └──────────────┘ └───────────────────┘ └──────────────┘    │
-│  ┌──────────────┐ ┌──────────────┐                          │
-│  │ OnnxService  │ │  STTService  │                          │
-│  └──────────────┘ └──────────────┘                          │
-└─────────────────────────────────────────────────────────────┘
-                               │
-                               │ 持久化
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                     Storage Layer                            │
-│  ┌──────────────────────────────────────────────────────┐   │
-│  │               SharedPreferences (JSON)               │   │
-│  └──────────────────────────────────────────────────────┘   │
-│  ┌──────────────────────────────────────────────────────┐   │
-│  │           File System (Documents 目錄)               │   │
-│  │   • originals/  • processed/  • audios/              │   │
-│  └──────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### 6.2 狀態更新流程
-
-```
-┌─────────────┐
-│  使用者操作  │
-│  (UI 事件)   │
-└──────┬──────┘
-       │
-       ▼
-┌─────────────┐
-│ State 方法   │
-│ (add, update,│
-│  remove...)  │
-└──────┬──────┘
-       │
-       ├──────────────────┐
-       │                  │
-       ▼                  ▼
-┌─────────────┐    ┌─────────────┐
-│ 更新內部狀態 │    │ 持久化資料   │
-│ (List/Map)  │    │ (Storage)   │
-└──────┬──────┘    └─────────────┘
-       │
-       ▼
-┌─────────────┐
-│notifyListeners│
-└──────┬──────┘
-       │
-       ▼
-┌─────────────┐
-│  UI 重建    │
-│ (Consumer/  │
-│  Selector)  │
-└─────────────┘
-```
-
----
-
-## 附錄
-
-### A. 主要依賴套件
-
-| 套件 | 用途 |
-|------|------|
-| `provider` | 狀態管理 |
-| `shared_preferences` | 本地 Key-Value 儲存 |
-| `flutter_local_notifications` | 本地通知 |
-| `timezone` | 時區處理 |
-| `record` | 錄音功能 |
-| `image_picker` | 圖片選取/拍照 |
-| `gal` | 匯出圖片到相簿 |
-| `onnxruntime` | ONNX 模型推論 |
-| `image` | 圖片處理 |
-| `whisper_ggml` | 語音轉文字 |
-| `fl_chart` | 圖表繪製 |
-| `uuid` | UUID 產生 |
-| `intl` | 國際化/日期格式化 |
-| `file_picker` | 檔案選取 |
-
-### B. Storage Keys 對照表
-
-| Key | 對應 State | 資料類型 |
-|-----|-----------|----------|
-| `'todos'` | `TodoState` | `List<Todo>` |
-| `'homeworks'` | `HomeworkState` | `List<Homework>` |
-| `'timerDaily'` | `TimerState` | `List<TimerRecord>` |
-| `'cfg'` | `TimerState` | `Map` (目標、模式設定) |
-| `'audioFiles'` | `MediaState` | `List<AudioFile>` |
-| `'images'` | `MediaState` | `List<ImageFile>` |
-| `'announcements'` | `AnnouncementState` | `List<Announcement>` |
-
----
-
-*文檔最後更新：2025-11-30*
+- 轉寫在錄音結束後進行，不是即時字幕。`base` 模型對專有名詞與多人交談的辨識有限。
+- App 被系統關閉時，錄音會中斷；沒有實作背景錄音服務。
+- 影像強化的結果受模型限制，「激進」用在正常曝光的照片會過曝。
+- 提醒與計時依裝置時鐘，手動調整系統時間會影響紀錄。
+- 介面只有繁體中文。
+- Git 歷史裡留有約 100 MB 早期誤加入的建置產物，完整 clone 較慢；可用 `git clone --depth 1`。
