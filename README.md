@@ -92,7 +92,7 @@ flutter test                                               # 單元、狀態與�
 xvfb-run -a flutter test integration_test -d linux         # 載入真實 ONNX 模型跑完整流程
 ```
 
-GitHub Actions 會在每次推送到 `main` 與每個 PR 執行格式檢查、靜態分析、測試、網頁與 Android 建置，以及真實模型的整合測試。
+GitHub Actions 會在每次推送到 `main` 與每個 PR 執行格式檢查、靜態分析、測試、網頁、Android 與 iOS 建置，以及真實模型的整合測試。
 
 ### 驗證狀況
 
@@ -101,8 +101,9 @@ GitHub Actions 會在每次推送到 `main` 與每個 PR 執行格式檢查、�
 | 靜態分析、150 項測試、網頁版與 Linux 版建置 | 已在開發環境執行通過 |
 | 四個 ONNX 模型從選圖到存檔 | 已在 Linux 桌面版執行通過 |
 | 播放錄音、模型缺少時的下載詢問 | 已在 Linux 桌面版以腳本操作確認 |
-| Android | CI 建置除錯版 APK；正式版建置與實機操作尚未驗證 |
-| iOS、macOS、Windows | 設定已更新，尚未重新建置 |
+| Android | CI 建置正式版 APK；實機操作尚未驗證 |
+| iOS | CI 建置（不簽章）；實機操作尚未驗證 |
+| macOS、Windows | 設定已更新，尚未重新建置 |
 | Whisper 實際轉寫、麥克風錄音、系統通知 | 流程有測試覆蓋，尚未以 2.0 版在實機確認 |
 
 ## 專案結構
