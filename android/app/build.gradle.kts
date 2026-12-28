@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.example.learning_go"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 與 androidx.core 1.19 要求以 API 37 以上編譯；不影響 targetSdk。
+    compileSdk = maxOf(37, flutter.compileSdkVersion)
     // whisper_ggml 以 NDK 29 編譯；NDK 向下相容，取需求最高者。
     ndkVersion = "29.0.13113456"
 
