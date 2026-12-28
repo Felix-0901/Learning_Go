@@ -51,13 +51,19 @@ class RemindersPage extends StatelessWidget {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(hw.title),
-                    subtitle: Text(
-                      '${Formatters.relativeDay(hw.due, now: now)}截止',
-                    ),
-                    trailing: Text(
-                      Formatters.dateTime(hw.reminder.at!, now: now),
-                      style: context.text.labelMedium?.copyWith(
-                        color: context.palette.accent,
+                    subtitle: Text.rich(
+                      TextSpan(
+                        text: '${Formatters.relativeDay(hw.due, now: now)}截止・',
+                        children: [
+                          TextSpan(
+                            text:
+                                '${Formatters.dateTime(hw.reminder.at!, now: now)} 提醒',
+                            style: TextStyle(
+                              color: context.palette.accent,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     onTap: () => showTaskEditor(context, existing: hw),

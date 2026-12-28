@@ -232,38 +232,42 @@ class _StyleList extends StatelessWidget {
       child: Column(
         children: [
           for (final (i, style) in EnhancementStyle.values.indexed) ...[
-            if (i > 0) const Divider(indent: 48),
-            RadioListTile<EnhancementStyle>(
-              value: style,
-              enabled: enabled,
-              contentPadding: EdgeInsets.zero,
-              title: Row(
-                children: [
-                  Text(style.label),
-                  if (style == photo.suggestedStyle) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: p.accentSoft,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xs,
-                          vertical: 2,
+            if (i > 0) const Divider(indent: 36),
+            // 單選圓圈在觸控範圍內置中，往左推 8 讓圓圈對齊頁面留白。
+            Transform.translate(
+              offset: const Offset(-8, 0),
+              child: RadioListTile<EnhancementStyle>(
+                value: style,
+                enabled: enabled,
+                contentPadding: EdgeInsets.zero,
+                title: Row(
+                  children: [
+                    Text(style.label),
+                    if (style == photo.suggestedStyle) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: p.accentSoft,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
-                        child: Text(
-                          '適合這張',
-                          style: context.text.labelSmall?.copyWith(
-                            color: p.accent,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            '適合這張',
+                            style: context.text.labelSmall?.copyWith(
+                              color: p.accent,
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
+                subtitle: Text(style.description),
               ),
-              subtitle: Text(style.description),
             ),
           ],
         ],

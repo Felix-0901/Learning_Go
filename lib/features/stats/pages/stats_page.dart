@@ -161,28 +161,33 @@ class _PeriodBar extends StatelessWidget {
           selected: {period.range},
           onSelectionChanged: (s) => onRange(s.single),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: '上一期',
-              icon: const Icon(Icons.chevron_left_rounded),
-              onPressed: () => onAnchor(period.previous.start),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 104),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: context.text.titleSmall,
+        // 往右推掉圖示按鈕的內距，讓箭頭對齊右側留白。
+        Transform.translate(
+          offset: const Offset(AppSpacing.sm, 0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: '上一期',
+                icon: const Icon(Icons.chevron_left_rounded),
+                onPressed: () => onAnchor(period.previous.start),
               ),
-            ),
-            IconButton(
-              tooltip: '下一期',
-              icon: const Icon(Icons.chevron_right_rounded),
-              onPressed: isCurrent ? null : () => onAnchor(period.next.start),
-            ),
-          ],
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 104),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, style: context.text.titleSmall),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '下一期',
+                icon: const Icon(Icons.chevron_right_rounded),
+                onPressed: isCurrent ? null : () => onAnchor(period.next.start),
+              ),
+            ],
+          ),
         ),
       ],
     );

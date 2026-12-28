@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 以前的自動備份。上限 25 MB，語音模型（約 142 MB）與錄音會讓整份備份失敗，
+<!-- Android 11 以前的自動備份。上限 25 MB，語音模型（約 141 MB）與錄音會讓整份備份失敗，
      因此只備份 SharedPreferences（任務、讀書紀錄與設定）。 -->
 <full-backup-content>
     <include domain="sharedpref" path="." />

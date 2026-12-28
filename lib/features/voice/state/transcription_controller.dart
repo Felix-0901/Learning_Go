@@ -54,6 +54,8 @@ final class TranscriptionFailed extends TranscriptionState {
 class TranscriptionController extends ChangeNotifier {
   TranscriptionController(this._engine, this._notes, this._store);
 
+  static const _missingAudio = '找不到這則錄音的音檔';
+
   final SpeechEngine _engine;
   final VoiceNotesController _notes;
   final JsonStore _store;
@@ -104,6 +106,11 @@ class TranscriptionController extends ChangeNotifier {
     if (isBusy) return;
     _set(PreparingModel(note.id));
     try {
+      // 先確認音檔還在，免得下載完模型才發現沒有東西可以轉。
+      if (await _notes.audioPath(note) == null) {
+        _set(TranscriptionFailed(note.id, _missingAudio));
+        return;
+      }
       switch (await _engine.prepare()) {
         case SpeechModelReady():
           await _run(note.id);
@@ -150,7 +157,7 @@ class TranscriptionController extends ChangeNotifier {
     final note = _notes.byId(noteId);
     final path = note == null ? null : await _notes.audioPath(note);
     if (path == null) {
-      _set(TranscriptionFailed(noteId, '找不到這則錄音的音檔'));
+      _set(TranscriptionFailed(noteId, _missingAudio));
       return;
     }
     _set(Transcribing(noteId, 0));

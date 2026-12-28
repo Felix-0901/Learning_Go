@@ -189,8 +189,9 @@ void main() {
       expect(notes.byId('n1')!.isTranscribed, isFalse);
     });
 
-    test('音檔遺失', () async {
+    test('音檔遺失時直接說明，不會先要求下載模型', () async {
       final note = await addNote();
+      engine.status = const SpeechModelMissing(147951465);
       await folder.delete('a.m4a');
       await transcription.transcribe(note);
       expect(

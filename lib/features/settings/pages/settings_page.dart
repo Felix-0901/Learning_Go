@@ -164,7 +164,14 @@ class _Row extends StatelessWidget {
               ),
             ),
           const SizedBox(width: AppSpacing.xxs),
-          Icon(Icons.chevron_right_rounded, color: context.palette.inkFaint),
+          // 圖示本身左右留白 8，往右推讓箭頭對齊分隔線右端。
+          Transform.translate(
+            offset: const Offset(8, 0),
+            child: Icon(
+              Icons.chevron_right_rounded,
+              color: context.palette.inkFaint,
+            ),
+          ),
         ],
       ),
     ),

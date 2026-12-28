@@ -28,7 +28,8 @@ void main() {
     expect(rel(-1), '昨天');
     expect(rel(4), '3 月 13 日（五）');
     expect(rel(30), '4 月 8 日');
-    expect(rel(-90), '2025 年 12 月 9 日');
+    expect(rel(-90), '12 月 9 日');
+    expect(rel(-300), '2025 年 5 月 13 日');
   });
 
   test('日期運算以日曆日為準', () {

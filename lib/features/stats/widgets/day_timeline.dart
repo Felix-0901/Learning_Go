@@ -36,12 +36,30 @@ class DayTimeline extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.xxs),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final h in const ['0', '6', '12', '18', '24 時'])
-                Text(h, style: labels, textScaler: TextScaler.noScaling),
-            ],
+          SizedBox(
+            height: 16,
+            width: double.infinity,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                for (final hour in const [0, 6, 12, 18, 24])
+                  Align(
+                    // 依時間比例定位；頭尾靠邊，中間置中於刻度。
+                    alignment: Alignment(hour / 12 - 1, 0),
+                    child: FractionalTranslation(
+                      translation: Offset(
+                        hour == 0 || hour == 24 ? 0 : hour / 24 - 0.5,
+                        0,
+                      ),
+                      child: Text(
+                        hour == 24 ? '24 時' : '$hour',
+                        style: labels,
+                        textScaler: TextScaler.noScaling,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

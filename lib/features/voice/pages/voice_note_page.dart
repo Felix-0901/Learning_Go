@@ -80,15 +80,18 @@ class VoiceNotePage extends StatelessWidget {
           SectionHeader(
             '逐字稿',
             trailing: note.transcript?.isNotEmpty ?? false
-                ? IconButton(
-                    tooltip: '複製全文',
-                    icon: const Icon(Icons.copy_rounded, size: 20),
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: note.transcript!),
-                      );
-                      if (context.mounted) showMessage(context, '已複製逐字稿');
-                    },
+                ? Transform.translate(
+                    offset: const Offset(14, 0),
+                    child: IconButton(
+                      tooltip: '複製全文',
+                      icon: const Icon(Icons.copy_rounded, size: 20),
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: note.transcript!),
+                        );
+                        if (context.mounted) showMessage(context, '已複製逐字稿');
+                      },
+                    ),
                   )
                 : null,
           ),

@@ -184,8 +184,9 @@ class _Presets extends StatelessWidget {
     final current = timer.countdownSeconds;
     final isCustom = !_minutes.contains(current ~/ 60) || current % 60 != 0;
     return Center(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      // 窄螢幕等比縮小，不讓最後一個選項被裁掉。
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
         child: Row(
           children: [
             for (final m in _minutes)

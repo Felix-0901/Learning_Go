@@ -14,9 +14,11 @@ abstract final class Formatters {
   /// `12 月 28 日`
   static String monthDay(DateTime d) => '${d.month} 月 ${d.day} 日';
 
-  /// 不是今年才顯示年份。
+  /// 半年以外又跨年才需要年份，十二月看一月的日期不必加上年份。
   static String date(DateTime d, {required DateTime now}) =>
-      d.year == now.year ? monthDay(d) : '${d.year} 年 ${monthDay(d)}';
+      d.year == now.year || now.daysUntil(d).abs() < 180
+      ? monthDay(d)
+      : '${d.year} 年 ${monthDay(d)}';
 
   static String time(DateTime d) => _time.format(d);
 

@@ -9,7 +9,7 @@ import 'package:learning_go/features/voice/data/whisper_model_store.dart';
 import 'package:learning_go/features/voice/domain/speech_engine.dart';
 
 void main() {
-  // 以 64 KB 的假模型代替真正的 142 MB。
+  // 以 64 KB 的假模型代替真正的 141 MB。
   final model = Uint8List(64 * 1024)
     ..setAll(0, [0x6c, 0x6d, 0x67, 0x67])
     ..fillRange(4, 64 * 1024, 7);

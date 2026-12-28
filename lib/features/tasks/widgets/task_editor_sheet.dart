@@ -30,19 +30,17 @@ class TaskEditorSheet extends StatefulWidget {
     super.key,
     this.existing,
     this.initialKind = TaskKind.todo,
-    this.clock = DateTime.now,
   });
 
   final StudyTask? existing;
   final TaskKind initialKind;
-  final Clock clock;
 
   @override
   State<TaskEditorSheet> createState() => _TaskEditorSheetState();
 }
 
 class _TaskEditorSheetState extends State<TaskEditorSheet> {
-  late final DateTime _now = widget.clock();
+  late final DateTime _now = context.read<Clock>()();
   late final StudyTask? _existing = widget.existing;
   late final _title = TextEditingController(text: _existing?.title);
   late final _note = TextEditingController(text: _existing?.note);
@@ -297,19 +295,23 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
           child: _ReminderHint(at: reminder.at!, now: _now, access: access),
         ),
       const FieldLabel('標籤色'),
-      Wrap(
-        spacing: AppSpacing.xxs,
-        children: [
-          for (final MapEntry(key: value, value: name) in tags.entries)
-            _ColorDot(
-              color: Color(value),
-              name: name,
-              selected: _color == value,
-              ring: p.ink,
-              onTap: () =>
-                  setState(() => _color = _color == value ? null : value),
-            ),
-        ],
+      // 觸控範圍比圓點大，往左推 9 讓第一個圓點對齊其他欄位。
+      Transform.translate(
+        offset: const Offset(-9, 0),
+        child: Wrap(
+          spacing: AppSpacing.xxs,
+          children: [
+            for (final MapEntry(key: value, value: name) in tags.entries)
+              _ColorDot(
+                color: Color(value),
+                name: name,
+                selected: _color == value,
+                ring: p.ink,
+                onTap: () =>
+                    setState(() => _color = _color == value ? null : value),
+              ),
+          ],
+        ),
       ),
     ];
   }

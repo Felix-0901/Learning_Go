@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/utils/dates.dart';
 import '../features/settings/state/settings_controller.dart';
+import '../features/timer/state/timer_controller.dart';
 import '../features/voice/domain/audio_playback.dart';
 import 'app_dependencies.dart';
 import 'app_shell.dart';
@@ -26,6 +28,7 @@ class LearningGoApp extends StatefulWidget {
 
 class _LearningGoAppState extends State<LearningGoApp> {
   late final AppLifecycleListener _lifecycle;
+  FinishedSession? _announced;
 
   @override
   void initState() {
@@ -33,11 +36,22 @@ class _LearningGoAppState extends State<LearningGoApp> {
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(widget.dependencies.onResume()),
     );
+    widget.dependencies.timer.addListener(_onTimerChanged);
+  }
+
+  /// 倒數結束時震動一次，不論目前停在哪個畫面。
+  void _onTimerChanged() {
+    final finished = widget.dependencies.timer.finished;
+    if (finished != null && finished != _announced) {
+      HapticFeedback.heavyImpact();
+    }
+    _announced = finished;
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    widget.dependencies.timer.removeListener(_onTimerChanged);
     super.dispose();
   }
 
@@ -74,6 +88,11 @@ class _LearningGoAppState extends State<LearningGoApp> {
           locale: const Locale('zh', 'TW'),
           supportedLocales: const [Locale('zh', 'TW')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          // 時間一律以 24 小時制顯示，與清單和統計的寫法一致。
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+            child: child!,
+          ),
           home: widget.home ?? const AppShell(),
         ),
       ),

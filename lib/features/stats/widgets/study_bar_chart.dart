@@ -20,8 +20,10 @@ class ChartBar {
   final String? axisLabel;
   final String semanticLabel;
 
-  /// 還沒到的日子，標籤顏色較淡。
+  /// 還沒到的日子：標籤較淡，也不能選取。
   final bool muted;
+
+  bool get selectable => !muted;
 }
 
 /// 單一序列的分鐘長條圖。
@@ -109,7 +111,7 @@ class StudyBarChart extends StatelessWidget {
                       plotHeight: plotHeight,
                       maxBarWidth: maxBarWidth,
                       labelStyle: labelStyle,
-                      onSelect: () => onSelect(i),
+                      onSelect: bar.selectable ? () => onSelect(i) : null,
                     ),
                   ),
               ],
@@ -159,7 +161,7 @@ class _Column extends StatelessWidget {
   final double plotHeight;
   final double maxBarWidth;
   final TextStyle labelStyle;
-  final VoidCallback onSelect;
+  final VoidCallback? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -168,25 +170,30 @@ class _Column extends StatelessWidget {
         ? 0.0
         : (plotHeight * fraction).clamp(2.0, plotHeight);
     return Semantics(
-      button: true,
+      button: onSelect != null,
       selected: selected,
       label: bar.semanticLabel,
       excludeSemantics: true,
       onTap: onSelect,
       child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
+        enabled: onSelect != null,
+        mouseCursor: onSelect == null
+            ? MouseCursor.defer
+            : SystemMouseCursors.click,
         onShowHoverHighlight: (hovering) {
-          if (hovering) onSelect();
+          if (hovering) onSelect?.call();
         },
         onShowFocusHighlight: (focused) {
-          if (focused) onSelect();
+          if (focused) onSelect?.call();
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onSelect();
-          },
+          onTap: onSelect == null
+              ? null
+              : () {
+                  HapticFeedback.selectionClick();
+                  onSelect!();
+                },
           child: Column(
             children: [
               SizedBox(
@@ -204,11 +211,12 @@ class _Column extends StatelessWidget {
                       ),
                       height: height,
                       decoration: BoxDecoration(
+                        // 用不透明的淡色，格線才不會透出來。
                         color: dimmed
-                            ? p.studyFill.withValues(alpha: 0.42)
+                            ? Color.lerp(p.background, p.studyFill, 0.45)
                             : p.studyFill,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(4),
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(c.maxWidth < 16 ? 2 : 4),
                         ),
                       ),
                     ),

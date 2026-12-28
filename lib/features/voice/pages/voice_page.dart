@@ -168,7 +168,10 @@ class _NoteTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.xs),
-            Icon(Icons.chevron_right_rounded, color: p.inkFaint),
+            Transform.translate(
+              offset: const Offset(8, 0),
+              child: Icon(Icons.chevron_right_rounded, color: p.inkFaint),
+            ),
           ],
         ),
       ),

@@ -98,30 +98,52 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (overline != null)
-                Text(
-                  overline!,
-                  style: context.text.labelMedium?.copyWith(
-                    color: context.palette.inkSecondary,
+    // 固定最小高度，有無右側按鈕的頁面標題才會落在同一條線上。
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: AppSpacing.minTapTarget),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (overline != null)
+                  Text(
+                    overline!,
+                    style: context.text.labelMedium?.copyWith(
+                      color: context.palette.inkSecondary,
+                    ),
                   ),
+                Semantics(
+                  header: true,
+                  child: Text(title, style: context.text.headlineMedium),
                 ),
-              Semantics(
-                header: true,
-                child: Text(title, style: context.text.headlineMedium),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        ...actions,
-      ],
+          ...actions,
+        ],
+      ),
     );
   }
+}
+
+/// 放在 [SectionHeader] 右側的文字連結，文字右緣對齊頁面留白。
+class SectionLink extends StatelessWidget {
+  const SectionLink(this.label, {super.key, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    style: TextButton.styleFrom(
+      padding: const EdgeInsets.only(left: AppSpacing.sm),
+      textStyle: context.text.labelMedium,
+    ),
+    onPressed: onPressed,
+    child: Text(label),
+  );
 }
 
 /// 區段標題列，右側可放數字或連結。

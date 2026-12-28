@@ -204,10 +204,10 @@ class _Upcoming extends StatelessWidget {
         title,
         trailing: count <= _limit
             ? null
-            : TextButton(
+            : SectionLink(
+                '全部 $count 件',
                 onPressed: () =>
                     context.read<ShellNavigation>().value = AppTab.tasks,
-                child: Text('全部 $count 件'),
               ),
       );
 }

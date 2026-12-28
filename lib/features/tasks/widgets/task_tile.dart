@@ -24,6 +24,9 @@ class TaskTile extends StatefulWidget {
 }
 
 class _TaskTileState extends State<TaskTile> {
+  /// 文字與分隔線的起點。
+  static const _textStart = 34.0;
+
   /// 勾選後先呈現打勾的樣子，停留片刻才從清單移走。
   bool? _optimisticDone;
 
@@ -77,9 +80,9 @@ class _TaskTileState extends State<TaskTile> {
           children: [
             Row(
               children: [
-                // 觸控範圍 48，往左推讓方框對齊頁面留白。
+                // 觸控範圍 48、方框 18，往左推 15 讓方框對齊頁面留白。
                 Transform.translate(
-                  offset: const Offset(-13, 0),
+                  offset: const Offset(-15, 0),
                   child: Semantics(
                     label: '${done ? '取消完成' : '完成'}：${task.title}',
                     child: SizedBox.square(
@@ -100,7 +103,10 @@ class _TaskTileState extends State<TaskTile> {
                 ),
                 Expanded(
                   child: Transform.translate(
-                    offset: const Offset(-9, 0),
+                    offset: const Offset(
+                      _textStart - AppSpacing.minTapTarget,
+                      0,
+                    ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         vertical: AppSpacing.sm,
@@ -144,7 +150,7 @@ class _TaskTileState extends State<TaskTile> {
                 ),
               ],
             ),
-            if (widget.showDivider) const Divider(indent: 26),
+            if (widget.showDivider) const Divider(indent: _textStart),
           ],
         ),
       ),

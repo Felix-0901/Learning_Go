@@ -28,7 +28,9 @@ class _PlayerBarState extends State<PlayerBar> {
   Duration _position = Duration.zero;
   Duration? _duration;
   bool _playing = false;
-  bool _unavailable = false;
+
+  /// 不能播放的原因；null 表示可以播放或還在載入。
+  String? _problem;
 
   @override
   void initState() {
@@ -43,7 +45,7 @@ class _PlayerBarState extends State<PlayerBar> {
     final path = await notes.audioPath(widget.note);
     if (!mounted) return;
     if (path == null) {
-      setState(() => _unavailable = true);
+      setState(() => _problem = kIsWeb ? '網頁版無法播放錄音' : '找不到音檔，可能已被移除');
       return;
     }
     final player = createPlayback();
@@ -77,7 +79,7 @@ class _PlayerBarState extends State<PlayerBar> {
     } catch (e) {
       debugPrint('Audio open failed: $e');
       await player.dispose();
-      if (mounted) setState(() => _unavailable = true);
+      if (mounted) setState(() => _problem = '這台裝置無法播放這個格式的音檔');
     }
   }
 
@@ -104,17 +106,12 @@ class _PlayerBarState extends State<PlayerBar> {
     final time = context.text.labelSmall!.copyWith(
       fontFeatures: AppTheme.tabularFigures,
     );
-    if (_unavailable) {
+    if (_problem case final problem?) {
       return Row(
         children: [
           Icon(Icons.volume_off_outlined, size: 20, color: p.inkFaint),
           const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text(
-              kIsWeb ? '網頁版無法播放錄音' : '找不到音檔，可能已被移除',
-              style: context.text.bodySmall,
-            ),
-          ),
+          Expanded(child: Text(problem, style: context.text.bodySmall)),
         ],
       );
     }
