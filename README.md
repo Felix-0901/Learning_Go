@@ -134,3 +134,7 @@ tool/                 影像強化品質的評估腳本
 - iOS 最低版本由 15.6 提高到 16，macOS 由 10.15 提高到 14（ONNX Runtime 的需求）。
 - `ios/Podfile.lock` 已移除，第一次在 macOS 建置時會重新產生。
 - 原本每天固定送出的「Daily check」通知已取消，改成可以自己開關與設定時間的每日提醒，預設關閉。
+
+## 授權
+
+本專案以 [MIT](LICENSE) 授權，著作權屬於 Felix 與 Eric Yang。
